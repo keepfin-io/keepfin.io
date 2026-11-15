@@ -3,7 +3,7 @@ package apiresponse
 import (
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
 
@@ -24,7 +24,7 @@ type requestIDKey struct{}
 
 // RequestID returns one server-generated identity for the entire request,
 // including error responses. Client-provided IDs are not trusted as log IDs.
-func RequestID(c *fiber.Ctx) string {
+func RequestID(c fiber.Ctx) string {
 	if id, ok := c.Locals(requestIDKey{}).(string); ok {
 		return id
 	}
@@ -34,7 +34,7 @@ func RequestID(c *fiber.Ctx) string {
 	return id
 }
 
-func newMeta(c *fiber.Ctx) Meta {
+func newMeta(c fiber.Ctx) Meta {
 	return Meta{RequestID: RequestID(c), Timestamp: time.Now().UTC()}
 }
 

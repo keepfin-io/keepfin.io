@@ -4,11 +4,11 @@ import (
 	"errors"
 	"keepnode/pkg/apiresponse"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	marketservice "keepnode/app/services/market"
 )
 
-func marketErrorResponse(c *fiber.Ctx, err error) error {
+func marketErrorResponse(c fiber.Ctx, err error) error {
 	status, code := fiber.StatusBadRequest, "invalid_market_request"
 	var provider *marketservice.ProviderError
 	if errors.As(err, &provider) {

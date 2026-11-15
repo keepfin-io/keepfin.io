@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"keepnode/pkg/apiresponse"
 )
@@ -36,7 +36,7 @@ func TestIPLimitStopsRequestsBeforeSessionVerification(t *testing.T) {
 	app := fiber.New(fiber.Config{ErrorHandler: apiresponse.ErrorHandler})
 	calls := 0
 	app.Use(RequestContext(), IPRequestLimit(2))
-	app.Get("/", func(c *fiber.Ctx) error { calls++; return fiber.NewError(401, "Authentication required") })
+	app.Get("/", func(c fiber.Ctx) error { calls++; return fiber.NewError(401, "Authentication required") })
 	for i := 0; i < 3; i++ {
 		req := httptest.NewRequest("GET", "/", nil)
 		req.Header.Set("X-Real-IP", "198.51.100."+string(rune('1'+i)))
@@ -58,7 +58,7 @@ func TestIPLimitStopsRequestsBeforeSessionVerification(t *testing.T) {
 func TestUserLimitSeparatesUsersAcrossIPs(t *testing.T) {
 	app := fiber.New()
 	users := []uuid.UUID{uuid.New(), uuid.New()}
-	app.Use(func(c *fiber.Ctx) error {
+	app.Use(func(c fiber.Ctx) error {
 		id := users[0]
 		if c.Get("Test-User") == "second" {
 			id = users[1]
@@ -66,7 +66,7 @@ func TestUserLimitSeparatesUsersAcrossIPs(t *testing.T) {
 		c.Locals("user_id", id)
 		return c.Next()
 	}, UserRequestLimit(1))
-	app.Get("/", func(c *fiber.Ctx) error { return c.SendStatus(200) })
+	app.Get("/", func(c fiber.Ctx) error { return c.SendStatus(200) })
 	for _, tc := range []struct {
 		user string
 		want int

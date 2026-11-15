@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/recover"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/google/uuid"
 
 	"keepnode/pkg/apiresponse"
@@ -21,27 +21,27 @@ import (
 func TestResponseContract(t *testing.T) {
 	app := fiber.New(fiber.Config{ErrorHandler: apiresponse.ErrorHandler})
 	app.Use(middleware.RequestContext(), recover.New())
-	app.Get("/report", func(c *fiber.Ctx) error {
+	app.Get("/report", func(c fiber.Ctx) error {
 		return apiresponse.RespondOK(c, fiber.Map{"value": 1990, "warnings": []string{}})
 	})
-	app.Post("/accounts", func(c *fiber.Ctx) error {
+	app.Post("/accounts", func(c fiber.Ctx) error {
 		return apiresponse.RespondCreated(c, fiber.Map{"id": "account"})
 	})
-	app.Get("/empty", func(c *fiber.Ctx) error {
+	app.Get("/empty", func(c fiber.Ctx) error {
 		return apiresponse.RespondOK(c, []string{}, apiresponse.WithPagination(1, 10, 0))
 	})
-	app.Get("/page", func(c *fiber.Ctx) error {
+	app.Get("/page", func(c fiber.Ctx) error {
 		return apiresponse.RespondOK(c, []string{"asset"}, apiresponse.WithPagination(3, 10, 21))
 	})
-	app.Get("/denied", func(c *fiber.Ctx) error {
+	app.Get("/denied", func(c fiber.Ctx) error {
 		return fiber.NewError(401, "Authentication required")
 	})
-	app.Get("/coded", func(c *fiber.Ctx) error {
+	app.Get("/coded", func(c fiber.Ctx) error {
 		return fmt.Errorf("wrapped: %w", apiresponse.NewError(404, "account_not_found", "Account not found"))
 	})
-	app.Get("/internal", func(c *fiber.Ctx) error { return errors.New("private database credential") })
-	app.Get("/panic", func(c *fiber.Ctx) error { panic("private panic detail") })
-	app.Get("/export", func(c *fiber.Ctx) error {
+	app.Get("/internal", func(c fiber.Ctx) error { return errors.New("private database credential") })
+	app.Get("/panic", func(c fiber.Ctx) error { panic("private panic detail") })
+	app.Get("/export", func(c fiber.Ctx) error {
 		c.Set("Content-Type", "application/json")
 		c.Set("Content-Disposition", "attachment; filename=activities.json")
 		return c.SendString(`{"version":1,"activities":[]}`)

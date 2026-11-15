@@ -1,12 +1,12 @@
 package middleware
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"keepnode/pkg/apiresponse"
 )
 
 func RequestContext() fiber.Handler {
-	return func(c *fiber.Ctx) error {
+	return func(c fiber.Ctx) error {
 		apiresponse.RequestID(c)
 		return c.Next()
 	}

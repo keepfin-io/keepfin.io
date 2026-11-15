@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
 	"keepnode/pkg/apiresponse"
@@ -35,14 +35,14 @@ func TestWithUser(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			app := fiber.New(fiber.Config{ErrorHandler: apiresponse.ErrorHandler})
-			app.Use(func(c *fiber.Ctx) error {
+			app.Use(func(c fiber.Ctx) error {
 				if tt.identity != nil {
 					c.Locals("user_id", tt.identity)
 				}
 				return c.Next()
 			})
 			calls := 0
-			app.Post("/", authhandler.WithUser(func(c *fiber.Ctx, id uuid.UUID) error {
+			app.Post("/", authhandler.WithUser(func(c fiber.Ctx, id uuid.UUID) error {
 				calls++
 				if id != userID {
 					t.Errorf("got identity %s, want %s", id, userID)
@@ -93,14 +93,14 @@ func TestWithUserDoesNotRetainIdentityBetweenRequests(t *testing.T) {
 	app := fiber.New(fiber.Config{ErrorHandler: apiresponse.ErrorHandler})
 	firstID, secondID := uuid.New(), uuid.New()
 	identities := []uuid.UUID{firstID, secondID}
-	app.Use(func(c *fiber.Ctx) error {
+	app.Use(func(c fiber.Ctx) error {
 		if len(identities) > 0 {
 			c.Locals("user_id", identities[0])
 			identities = identities[1:]
 		}
 		return c.Next()
 	})
-	app.Get("/", authhandler.WithUser(func(c *fiber.Ctx, id uuid.UUID) error {
+	app.Get("/", authhandler.WithUser(func(c fiber.Ctx, id uuid.UUID) error {
 		return apiresponse.RespondOK(c, id)
 	}))
 	for _, wantID := range []uuid.UUID{firstID, secondID, uuid.Nil} {

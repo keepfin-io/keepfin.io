@@ -1,7 +1,7 @@
 package market
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	marketmodel "keepnode/app/models/market"
 	model "keepnode/app/models/wealth"
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func (ctrl *MarketController) manual(c *fiber.Ctx, userID uuid.UUID, symbol string) error {
+func (ctrl *MarketController) manual(c fiber.Ctx, userID uuid.UUID, symbol string) error {
 	if ctrl.db == nil {
 		return fiber.NewError(404, "Manual asset not found")
 	}

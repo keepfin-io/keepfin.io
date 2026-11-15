@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
 
@@ -16,7 +16,7 @@ type holdingIndexFlusher interface {
 // commits. An index outage must not turn a committed purchase into a retryable
 // financial error. The durable outbox and fresh database read cover that case.
 func HoldingSearchSync(index holdingIndexFlusher) fiber.Handler {
-	return func(c *fiber.Ctx) error {
+	return func(c fiber.Ctx) error {
 		if err := c.Next(); err != nil {
 			return err
 		}
@@ -28,7 +28,7 @@ func HoldingSearchSync(index holdingIndexFlusher) fiber.Handler {
 		if !ok {
 			return nil
 		}
-		ctx, cancel := context.WithTimeout(c.UserContext(), 2500*time.Millisecond)
+		ctx, cancel := context.WithTimeout(c.Context(), 2500*time.Millisecond)
 		defer cancel()
 		state := "ready"
 		if err := index.FlushUser(ctx, userID); err != nil {

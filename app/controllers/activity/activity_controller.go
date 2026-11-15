@@ -1,7 +1,7 @@
 package activity
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"keepnode/pkg/apiresponse"
 
@@ -31,7 +31,7 @@ func NewActivityController(activityService *activityservice.ActivityService, acc
 // @Param activity body models.CreateActivityRequest true "Activity data"
 // @Success 201 {object} models.Activity
 // @Router /api/v1/accounts/{id}/activities [post]
-func (ctrl *ActivityController) CreateActivity(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *ActivityController) CreateActivity(c fiber.Ctx, userID uuid.UUID) error {
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)
 	if err != nil {
@@ -45,7 +45,7 @@ func (ctrl *ActivityController) CreateActivity(c *fiber.Ctx, userID uuid.UUID) e
 	}
 
 	req := &activitymodel.CreateActivityRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -64,7 +64,7 @@ func (ctrl *ActivityController) CreateActivity(c *fiber.Ctx, userID uuid.UUID) e
 // @Param id path string true "Account ID"
 // @Success 200 {array} models.Activity
 // @Router /api/v1/accounts/{id}/activities [get]
-func (ctrl *ActivityController) GetActivities(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *ActivityController) GetActivities(c fiber.Ctx, userID uuid.UUID) error {
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)
 	if err != nil {
@@ -93,7 +93,7 @@ func (ctrl *ActivityController) GetActivities(c *fiber.Ctx, userID uuid.UUID) er
 // @Param id path string true "Activity ID"
 // @Success 200 {string} string "Activity deleted successfully"
 // @Router /api/v1/accounts/{accountId}/activities/{id} [delete]
-func (ctrl *ActivityController) DeleteActivity(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *ActivityController) DeleteActivity(c fiber.Ctx, userID uuid.UUID) error {
 	accountIDStr := c.Params("accountId")
 	if accountIDStr == "" {
 		accountIDStr = c.Params("id")

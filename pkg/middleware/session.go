@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 
 	usermodel "keepnode/app/models/user"
 	userservice "keepnode/app/services/user"
@@ -21,9 +21,9 @@ type identityResolver interface {
 }
 
 func Session(client sessionVerifier, users identityResolver) fiber.Handler {
-	return func(c *fiber.Ctx) error {
+	return func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
-		identity, cookies, err := client.Verify(authsession.WithClientIP(c.UserContext(), ClientIP(c)), c.Get("Cookie"))
+		identity, cookies, err := client.Verify(authsession.WithClientIP(c.Context(), ClientIP(c)), c.Get("Cookie"))
 		for _, cookie := range cookies {
 			c.Response().Header.Add("Set-Cookie", cookie)
 		}
@@ -38,7 +38,7 @@ func Session(client sessionVerifier, users identityResolver) fiber.Handler {
 		if err != nil {
 			return fiber.NewError(503, "Authentication service unavailable")
 		}
-		user, err := users.ResolveIdentity(c.UserContext(), identity)
+		user, err := users.ResolveIdentity(c.Context(), identity)
 		if errors.Is(err, userservice.ErrIdentityConflict) {
 			return fiber.NewError(409, "Existing account requires migration. Contact support.")
 		}
@@ -61,7 +61,7 @@ func SameOrigin(origin string) (fiber.Handler, error) {
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("APP_ORIGIN must be an explicit origin without a trailing slash")
 	}
-	return func(c *fiber.Ctx) error {
+	return func(c fiber.Ctx) error {
 		switch c.Method() {
 		case fiber.MethodGet, fiber.MethodHead, fiber.MethodOptions:
 			return c.Next()

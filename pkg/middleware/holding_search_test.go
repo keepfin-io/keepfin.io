@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
 
@@ -27,10 +27,10 @@ func TestHoldingSearchFailurePreservesCommittedResponse(t *testing.T) {
 	user := uuid.New()
 	index := &testIndexFlusher{err: errors.New("index unavailable")}
 	app := fiber.New()
-	app.Use(func(c *fiber.Ctx) error { c.Locals("user_id", user); return c.Next() }, HoldingSearchSync(index))
-	app.Post("/holdings", func(c *fiber.Ctx) error { return c.Status(201).SendString("committed") })
-	app.Get("/holdings", func(c *fiber.Ctx) error { return c.SendStatus(200) })
-	app.Delete("/holdings", func(c *fiber.Ctx) error { return c.SendStatus(400) })
+	app.Use(func(c fiber.Ctx) error { c.Locals("user_id", user); return c.Next() }, HoldingSearchSync(index))
+	app.Post("/holdings", func(c fiber.Ctx) error { return c.Status(201).SendString("committed") })
+	app.Get("/holdings", func(c fiber.Ctx) error { return c.SendStatus(200) })
+	app.Delete("/holdings", func(c fiber.Ctx) error { return c.SendStatus(400) })
 	for _, method := range []string{"POST", "GET", "DELETE"} {
 		response, err := app.Test(httptest.NewRequest(method, "/holdings", nil))
 		if err != nil {

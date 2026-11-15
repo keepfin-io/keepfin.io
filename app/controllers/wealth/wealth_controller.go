@@ -2,7 +2,7 @@ package wealth
 
 import (
 	"errors"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -15,7 +15,7 @@ import (
 type Controller struct{ Service *service.Service }
 
 func New(s *service.Service) *Controller { return &Controller{s} }
-func result(c *fiber.Ctx, value any, err error) error {
+func result(c fiber.Ctx, value any, err error) error {
 	if err != nil {
 		if errors.Is(err, service.ErrNotFound) || errors.Is(err, gorm.ErrRecordNotFound) {
 			return fiber.NewError(404, "Record not found")
@@ -31,15 +31,15 @@ func result(c *fiber.Ctx, value any, err error) error {
 	}
 	return apiresponse.RespondOK(c, value)
 }
-func recordID(c *fiber.Ctx) (uuid.UUID, error) {
+func recordID(c fiber.Ctx) (uuid.UUID, error) {
 	id, e := uuid.Parse(c.Params("id"))
 	if e != nil {
 		return id, fiber.NewError(400, "Invalid record ID")
 	}
 	return id, nil
 }
-func parse(c *fiber.Ctx, body any) error {
-	if c.BodyParser(body) != nil {
+func parse(c fiber.Ctx, body any) error {
+	if c.Bind().Body(body) != nil {
 		return fiber.NewError(400, "Invalid request body")
 	}
 	return nil
@@ -93,11 +93,11 @@ func (ctrl *Controller) Register(api fiber.Router) {
 	api.Delete("/shares/:id", authhandler.WithUser(ctrl.RevokeShare))
 	api.Post("/shared/report", authhandler.WithUser(ctrl.SharedReport))
 }
-func (ctrl *Controller) Watchlist(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Watchlist(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.Watchlist(userID)
 	return result(c, v, e)
 }
-func (ctrl *Controller) SaveWatch(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) SaveWatch(c fiber.Ctx, userID uuid.UUID) error {
 	var body model.WatchItem
 	if e := parse(c, &body); e != nil {
 		return e
@@ -105,18 +105,18 @@ func (ctrl *Controller) SaveWatch(c *fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.AddWatch(userID, body)
 	return result(c, v, e)
 }
-func (ctrl *Controller) DeleteWatch(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) DeleteWatch(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
 	}
 	return result(c, true, ctrl.Service.DeleteWatch(userID, id))
 }
-func (ctrl *Controller) Assets(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Assets(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.Assets(userID)
 	return result(c, v, e)
 }
-func (ctrl *Controller) SaveAsset(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) SaveAsset(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := optionalID(c.Params("id"))
 	if e != nil {
 		return e
@@ -128,14 +128,14 @@ func (ctrl *Controller) SaveAsset(c *fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.SaveAsset(userID, id, body)
 	return result(c, v, e)
 }
-func (ctrl *Controller) DeleteAsset(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) DeleteAsset(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
 	}
 	return result(c, true, ctrl.Service.DeleteAsset(userID, id))
 }
-func (ctrl *Controller) Valuation(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Valuation(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
@@ -152,11 +152,11 @@ func (ctrl *Controller) Valuation(c *fiber.Ctx, userID uuid.UUID) error {
 	}
 	return result(c, true, ctrl.Service.SaveValuation(userID, id, b.Date, *b.Price))
 }
-func (ctrl *Controller) Liabilities(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Liabilities(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.Liabilities(userID)
 	return result(c, v, e)
 }
-func (ctrl *Controller) CreateLiability(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) CreateLiability(c fiber.Ctx, userID uuid.UUID) error {
 	var b struct {
 		Name     string   `json:"name"`
 		Currency string   `json:"currency"`
@@ -172,7 +172,7 @@ func (ctrl *Controller) CreateLiability(c *fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.CreateLiability(userID, b.Name, b.Currency, b.Date, *b.Amount)
 	return result(c, v, e)
 }
-func (ctrl *Controller) LiabilityBalance(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) LiabilityBalance(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
@@ -189,11 +189,11 @@ func (ctrl *Controller) LiabilityBalance(c *fiber.Ctx, userID uuid.UUID) error {
 	}
 	return result(c, true, ctrl.Service.SaveLiabilityBalance(userID, id, b.Date, *b.Amount))
 }
-func (ctrl *Controller) Tags(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Tags(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.Tags(userID)
 	return result(c, v, e)
 }
-func (ctrl *Controller) SaveTag(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) SaveTag(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := optionalID(c.Params("id"))
 	if e != nil {
 		return e
@@ -208,18 +208,18 @@ func (ctrl *Controller) SaveTag(c *fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.SaveTag(userID, id, b.Name, b.Color)
 	return result(c, v, e)
 }
-func (ctrl *Controller) TagsByEntity(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) TagsByEntity(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.TagsByEntity(userID, c.Params("kind"))
 	return result(c, v, e)
 }
-func (ctrl *Controller) DeleteTag(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) DeleteTag(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
 	}
 	return result(c, true, ctrl.Service.DeleteTag(userID, id))
 }
-func (ctrl *Controller) EntityTags(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) EntityTags(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
@@ -227,7 +227,7 @@ func (ctrl *Controller) EntityTags(c *fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.EntityTags(userID, id, c.Params("kind"))
 	return result(c, v, e)
 }
-func (ctrl *Controller) AssignTags(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) AssignTags(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
@@ -240,7 +240,7 @@ func (ctrl *Controller) AssignTags(c *fiber.Ctx, userID uuid.UUID) error {
 	}
 	return result(c, true, ctrl.Service.AssignTags(userID, id, c.Params("kind"), b.IDs))
 }
-func (ctrl *Controller) Activities(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Activities(c fiber.Ctx, userID uuid.UUID) error {
 	account, e := optionalID(c.Query("account_id"))
 	if e != nil {
 		return e
@@ -249,17 +249,17 @@ func (ctrl *Controller) Activities(c *fiber.Ctx, userID uuid.UUID) error {
 	if e != nil {
 		return e
 	}
-	v, e := ctrl.Service.AllActivities(userID, service.ActivityFilter{AccountID: account, TagID: tag, Query: c.Query("q"), Type: c.Query("type"), From: c.Query("from"), To: c.Query("to"), Direction: c.Query("direction"), Page: c.QueryInt("page", 1), PerPage: c.QueryInt("per_page", 25)})
+	v, e := ctrl.Service.AllActivities(userID, service.ActivityFilter{AccountID: account, TagID: tag, Query: c.Query("q"), Type: c.Query("type"), From: c.Query("from"), To: c.Query("to"), Direction: c.Query("direction"), Page: fiber.Query[int](c, "page", 1), PerPage: fiber.Query[int](c, "per_page", 25)})
 	if e != nil {
 		return result(c, nil, e)
 	}
 	return apiresponse.RespondOK(c, v.Activities, apiresponse.WithPagination(v.Page, v.PerPage, v.Total))
 }
-func (ctrl *Controller) Preferences(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Preferences(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.Preferences(userID)
 	return result(c, v, e)
 }
-func (ctrl *Controller) SavePreferences(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) SavePreferences(c fiber.Ctx, userID uuid.UUID) error {
 	var b model.Preferences
 	if e := parse(c, &b); e != nil {
 		return e
@@ -267,7 +267,7 @@ func (ctrl *Controller) SavePreferences(c *fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.SavePreferences(userID, b)
 	return result(c, v, e)
 }
-func (ctrl *Controller) Risk(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Risk(c fiber.Ctx, userID uuid.UUID) error {
 	p, e := ctrl.Service.Preferences(userID)
 	if e != nil {
 		return result(c, nil, e)
@@ -278,7 +278,7 @@ func (ctrl *Controller) Risk(c *fiber.Ctx, userID uuid.UUID) error {
 	}
 	return result(c, service.RiskChecks(r, p), nil)
 }
-func (ctrl *Controller) Fire(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Fire(c fiber.Ctx, userID uuid.UUID) error {
 	p, e := ctrl.Service.Preferences(userID)
 	if e != nil {
 		return result(c, nil, e)
@@ -289,11 +289,11 @@ func (ctrl *Controller) Fire(c *fiber.Ctx, userID uuid.UUID) error {
 	}
 	return result(c, service.FireProjection(r, p), nil)
 }
-func (ctrl *Controller) Shares(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) Shares(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.Shares(userID)
 	return result(c, v, e)
 }
-func (ctrl *Controller) CreateShare(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) CreateShare(c fiber.Ctx, userID uuid.UUID) error {
 	var b service.ShareRequest
 	if e := parse(c, &b); e != nil {
 		return e
@@ -302,18 +302,18 @@ func (ctrl *Controller) CreateShare(c *fiber.Ctx, userID uuid.UUID) error {
 	c.Set("Cache-Control", "no-store")
 	return result(c, fiber.Map{"record": v, "token": token}, e)
 }
-func (ctrl *Controller) RevokeShare(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) RevokeShare(c fiber.Ctx, userID uuid.UUID) error {
 	id, e := recordID(c)
 	if e != nil {
 		return e
 	}
 	return result(c, true, ctrl.Service.RevokeShare(userID, id))
 }
-func (ctrl *Controller) SharedReport(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) SharedReport(c fiber.Ctx, userID uuid.UUID) error {
 	return ctrl.shared(c, &userID)
 }
-func (ctrl *Controller) PublicReport(c *fiber.Ctx) error { return ctrl.shared(c, nil) }
-func (ctrl *Controller) shared(c *fiber.Ctx, viewer *uuid.UUID) error {
+func (ctrl *Controller) PublicReport(c fiber.Ctx) error { return ctrl.shared(c, nil) }
+func (ctrl *Controller) shared(c fiber.Ctx, viewer *uuid.UUID) error {
 	var b struct {
 		Token string `json:"token"`
 		Range string `json:"range"`

@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
 	usermodel "keepnode/app/models/user"
@@ -53,7 +53,7 @@ func TestSessionBoundary(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			app := fiber.New(fiber.Config{ErrorHandler: apiresponse.ErrorHandler})
 			called := false
-			handler := authhandler.WithUser(func(c *fiber.Ctx, userID uuid.UUID) error {
+			handler := authhandler.WithUser(func(c fiber.Ctx, userID uuid.UUID) error {
 				called = true
 				if userID != id {
 					t.Error("did not use mapped application UUID")
@@ -104,7 +104,7 @@ func TestSameOrigin(t *testing.T) {
 	}
 	app := fiber.New()
 	app.Use(handler)
-	app.All("/", func(c *fiber.Ctx) error { return c.SendStatus(200) })
+	app.All("/", func(c fiber.Ctx) error { return c.SendStatus(200) })
 	for _, tt := range []struct {
 		method, origin, site string
 		status               int

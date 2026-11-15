@@ -4,7 +4,7 @@ import (
 	"errors"
 	"log"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 type APIError struct {
@@ -21,7 +21,7 @@ func NewError(status int, code, message string) *APIError {
 
 // ErrorHandler preserves intentional public errors and masks unexpected errors.
 // Recovered panics and routing/middleware errors use this same envelope.
-func ErrorHandler(c *fiber.Ctx, err error) error {
+func ErrorHandler(c fiber.Ctx, err error) error {
 	public := NewError(fiber.StatusInternalServerError, "internal_error", "Internal server error")
 	var apiErr *APIError
 	var fiberErr *fiber.Error

@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	marketservice "keepnode/app/services/market"
 	"keepnode/pkg/apiresponse"
 )
@@ -28,7 +28,7 @@ func TestMarketErrorResponse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := fiber.New(fiber.Config{ErrorHandler: apiresponse.ErrorHandler})
-			app.Get("/", func(c *fiber.Ctx) error { return marketErrorResponse(c, tc.err) })
+			app.Get("/", func(c fiber.Ctx) error { return marketErrorResponse(c, tc.err) })
 			response, err := app.Test(httptest.NewRequest("GET", "/", nil))
 			if err != nil {
 				t.Fatal(err)

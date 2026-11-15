@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 type ClientIPResolver struct{ trusted []netip.Prefix }
@@ -41,14 +41,14 @@ func (r *ClientIPResolver) Resolve(peer, forwarded string) string {
 	return address.String()
 }
 
-func (r *ClientIPResolver) Middleware(c *fiber.Ctx) error {
-	c.Locals("client_ip", r.Resolve(c.Context().RemoteIP().String(), c.Get("X-Real-IP")))
+func (r *ClientIPResolver) Middleware(c fiber.Ctx) error {
+	c.Locals("client_ip", r.Resolve(c.RequestCtx().RemoteIP().String(), c.Get("X-Real-IP")))
 	return c.Next()
 }
 
-func ClientIP(c *fiber.Ctx) string {
+func ClientIP(c fiber.Ctx) string {
 	if ip, ok := c.Locals("client_ip").(string); ok {
 		return ip
 	}
-	return c.Context().RemoteIP().String()
+	return c.RequestCtx().RemoteIP().String()
 }

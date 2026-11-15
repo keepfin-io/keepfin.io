@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	wealthcontroller "keepnode/app/controllers/wealth"
 	wealthservice "keepnode/app/services/wealth"
 
@@ -102,7 +102,8 @@ func Register(app *fiber.App) error {
 			worker.MarketConfigChanged: wealthService.InvalidateProvider,
 		})
 	}()
-	app.Hooks().OnShutdown(func() error {
+	// Workers stop after the server has drained in-flight requests.
+	app.Hooks().OnPostShutdown(func(error) error {
 		stopWorker()
 		<-notificationsDone
 		<-workerDone

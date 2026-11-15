@@ -1,7 +1,7 @@
 package account
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"keepnode/pkg/apiresponse"
 
@@ -30,9 +30,9 @@ func NewAccountController(accountService *accountservice.AccountService) *Accoun
 // @Param account body models.Account true "Account data"
 // @Success 201 {object} models.Account
 // @Router /api/v1/accounts/create [post]
-func (ctrl *AccountController) CreateAccount(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *AccountController) CreateAccount(c fiber.Ctx, userID uuid.UUID) error {
 	account := &accountmodel.Account{}
-	if err := c.BodyParser(account); err != nil {
+	if err := c.Bind().Body(account); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -53,7 +53,7 @@ func (ctrl *AccountController) CreateAccount(c *fiber.Ctx, userID uuid.UUID) err
 // @Param id path string true "Account ID"
 // @Success 200 {object} models.Account
 // @Router /api/v1/accounts/{id} [get]
-func (ctrl *AccountController) GetAccount(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *AccountController) GetAccount(c fiber.Ctx, userID uuid.UUID) error {
 	// Get account ID from URL params
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)
@@ -79,7 +79,7 @@ func (ctrl *AccountController) GetAccount(c *fiber.Ctx, userID uuid.UUID) error 
 // @Produce json
 // @Success 200 {array} models.Account
 // @Router /api/v1/accounts [get]
-func (ctrl *AccountController) GetUserAccounts(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *AccountController) GetUserAccounts(c fiber.Ctx, userID uuid.UUID) error {
 	// Call service layer
 	accounts, err := ctrl.accountService.GetAccountsByUserID(userID)
 	if err != nil {
@@ -100,7 +100,7 @@ func (ctrl *AccountController) GetUserAccounts(c *fiber.Ctx, userID uuid.UUID) e
 // @Param account body models.Account true "Account data"
 // @Success 200 {object} models.Account
 // @Router /api/v1/accounts/{id} [put]
-func (ctrl *AccountController) UpdateAccount(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *AccountController) UpdateAccount(c fiber.Ctx, userID uuid.UUID) error {
 	// Get account ID from URL params
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)
@@ -110,7 +110,7 @@ func (ctrl *AccountController) UpdateAccount(c *fiber.Ctx, userID uuid.UUID) err
 
 	// Parse request body
 	updateData := &accountmodel.Account{}
-	if err := c.BodyParser(updateData); err != nil {
+	if err := c.Bind().Body(updateData); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -133,7 +133,7 @@ func (ctrl *AccountController) UpdateAccount(c *fiber.Ctx, userID uuid.UUID) err
 // @Param id path string true "Account ID"
 // @Success 200 {string} string "Account deleted successfully"
 // @Router /api/v1/accounts/{id} [delete]
-func (ctrl *AccountController) DeleteAccount(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *AccountController) DeleteAccount(c fiber.Ctx, userID uuid.UUID) error {
 	// Get account ID from URL params
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)
@@ -160,7 +160,7 @@ func (ctrl *AccountController) DeleteAccount(c *fiber.Ctx, userID uuid.UUID) err
 // @Param id path string true "Account ID"
 // @Success 200 {object} models.Account
 // @Router /api/v1/accounts/{id}/toggle-status [patch]
-func (ctrl *AccountController) ToggleAccountStatus(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *AccountController) ToggleAccountStatus(c fiber.Ctx, userID uuid.UUID) error {
 	// Get account ID from URL params
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)

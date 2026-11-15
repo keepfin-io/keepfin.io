@@ -5,7 +5,7 @@ import (
 	"keepnode/pkg/apiresponse"
 	"strings"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
 	marketmodel "keepnode/app/models/market"
@@ -26,7 +26,7 @@ func NewMarketController(marketService *marketservice.MarketService, databases .
 }
 
 // GetEODData retrieves End-of-Day historical data
-func (ctrl *MarketController) GetEODData(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *MarketController) GetEODData(c fiber.Ctx, userID uuid.UUID) error {
 	symbolParam := c.Params("symbol")
 	if strings.HasPrefix(symbolParam, "MANUAL-") {
 		return ctrl.manual(c, userID, symbolParam)
@@ -55,7 +55,7 @@ func (ctrl *MarketController) GetEODData(c *fiber.Ctx, userID uuid.UUID) error {
 }
 
 // GetLivePrice retrieves real-time (delayed) price
-func (ctrl *MarketController) GetLivePrice(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *MarketController) GetLivePrice(c fiber.Ctx, userID uuid.UUID) error {
 	symbolParam := c.Params("symbol")
 	if strings.HasPrefix(symbolParam, "MANUAL-") {
 		return ctrl.manual(c, userID, symbolParam)
@@ -80,7 +80,7 @@ func (ctrl *MarketController) GetLivePrice(c *fiber.Ctx, userID uuid.UUID) error
 }
 
 // GetMultipleLivePrices retrieves real-time prices for multiple symbols
-func (ctrl *MarketController) GetMultipleLivePrices(c *fiber.Ctx, _ uuid.UUID) error {
+func (ctrl *MarketController) GetMultipleLivePrices(c fiber.Ctx, _ uuid.UUID) error {
 	symbolsParam := c.Query("symbols")
 	if symbolsParam == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "Symbols parameter is required")
@@ -108,13 +108,13 @@ func (ctrl *MarketController) GetMultipleLivePrices(c *fiber.Ctx, _ uuid.UUID) e
 }
 
 // SearchAssets searches for assets by query
-func (ctrl *MarketController) SearchAssets(c *fiber.Ctx, _ uuid.UUID) error {
+func (ctrl *MarketController) SearchAssets(c fiber.Ctx, _ uuid.UUID) error {
 	query := c.Query("q")
 	if query == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "Search query 'q' is required")
 	}
 
-	limit := c.QueryInt("limit", 10)
+	limit := fiber.Query[int](c, "limit", 10)
 
 	req := &marketmodel.SearchRequest{
 		Query: query,

@@ -1,7 +1,7 @@
 package holding
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"keepnode/pkg/apiresponse"
 
@@ -30,7 +30,7 @@ func NewHoldingController(
 
 // SearchHoldings returns one account-scoped page. Ownership is checked in the
 // database before either Typesense or the outage fallback is consulted.
-func (ctrl *HoldingController) SearchHoldings(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *HoldingController) SearchHoldings(c fiber.Ctx, userID uuid.UUID) error {
 	accountID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return fiber.NewError(400, "Invalid account ID")
@@ -42,12 +42,12 @@ func (ctrl *HoldingController) SearchHoldings(c *fiber.Ctx, userID uuid.UUID) er
 		Query: c.Query("q"), Currency: c.Query("currency"), Exchange: c.Query("exchange"),
 		AssetClass: c.Query("asset_class"), Sector: c.Query("sector"), Country: c.Query("country"),
 		Sort: c.Query("sort", "symbol"), Direction: c.Query("direction", "asc"),
-		Page: c.QueryInt("page", 1), PerPage: c.QueryInt("per_page", 10),
+		Page: fiber.Query[int](c, "page", 1), PerPage: fiber.Query[int](c, "per_page", 10),
 	}
 	if err = params.Validate(); err != nil {
 		return fiber.NewError(400, err.Error())
 	}
-	page, err := ctrl.searchService.Search(c.UserContext(), userID, accountID, params)
+	page, err := ctrl.searchService.Search(c.Context(), userID, accountID, params)
 	if err != nil {
 		return fiber.NewError(503, "Holdings are temporarily unavailable")
 	}
@@ -86,7 +86,7 @@ func (ctrl *HoldingController) SearchHoldings(c *fiber.Ctx, userID uuid.UUID) er
 // @Param holding body models.CreateHoldingRequest true "Holding data"
 // @Success 201 {object} models.Holding
 // @Router /api/v1/accounts/{id}/holdings [post]
-func (ctrl *HoldingController) AddHolding(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *HoldingController) AddHolding(c fiber.Ctx, userID uuid.UUID) error {
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)
 	if err != nil {
@@ -100,7 +100,7 @@ func (ctrl *HoldingController) AddHolding(c *fiber.Ctx, userID uuid.UUID) error 
 	}
 
 	req := &holdingmodel.CreateHoldingRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -119,7 +119,7 @@ func (ctrl *HoldingController) AddHolding(c *fiber.Ctx, userID uuid.UUID) error 
 // @Param id path string true "Account ID"
 // @Success 200 {array} models.HoldingWithLiveData
 // @Router /api/v1/accounts/{id}/holdings [get]
-func (ctrl *HoldingController) GetHoldings(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *HoldingController) GetHoldings(c fiber.Ctx, userID uuid.UUID) error {
 	accountIDStr := c.Params("id")
 	accountID, err := uuid.Parse(accountIDStr)
 	if err != nil {
@@ -149,7 +149,7 @@ func (ctrl *HoldingController) GetHoldings(c *fiber.Ctx, userID uuid.UUID) error
 // @Param holding body models.UpdateHoldingRequest true "Update data"
 // @Success 200 {object} models.Holding
 // @Router /api/v1/holdings/{id} [put]
-func (ctrl *HoldingController) UpdateHolding(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *HoldingController) UpdateHolding(c fiber.Ctx, userID uuid.UUID) error {
 	holdingIDStr := c.Params("id")
 	holdingID, err := uuid.Parse(holdingIDStr)
 	if err != nil {
@@ -169,7 +169,7 @@ func (ctrl *HoldingController) UpdateHolding(c *fiber.Ctx, userID uuid.UUID) err
 	}
 
 	req := &holdingmodel.UpdateHoldingRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -188,7 +188,7 @@ func (ctrl *HoldingController) UpdateHolding(c *fiber.Ctx, userID uuid.UUID) err
 // @Param id path string true "Holding ID"
 // @Success 200 {string} string "Holding deleted successfully"
 // @Router /api/v1/holdings/{id} [delete]
-func (ctrl *HoldingController) DeleteHolding(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *HoldingController) DeleteHolding(c fiber.Ctx, userID uuid.UUID) error {
 	holdingIDStr := c.Params("id")
 	holdingID, err := uuid.Parse(holdingIDStr)
 	if err != nil {

@@ -1,7 +1,7 @@
 package user
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"keepnode/pkg/apiresponse"
 
@@ -19,7 +19,7 @@ func NewUserController(userService *userservice.UserService) *UserController {
 	}
 }
 
-func (ctrl *UserController) GetCurrentUser(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *UserController) GetCurrentUser(c fiber.Ctx, userID uuid.UUID) error {
 	user, err := ctrl.userService.GetUserByID(c.Context(), userID)
 	if err != nil {
 		return fiber.NewError(fiber.StatusNotFound, "User not found")
@@ -28,9 +28,9 @@ func (ctrl *UserController) GetCurrentUser(c *fiber.Ctx, userID uuid.UUID) error
 	return apiresponse.RespondOK(c, user)
 }
 
-func (ctrl *UserController) UpdateProfile(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *UserController) UpdateProfile(c fiber.Ctx, userID uuid.UUID) error {
 	req := &usermodel.UpdateProfileRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -42,10 +42,10 @@ func (ctrl *UserController) UpdateProfile(c *fiber.Ctx, userID uuid.UUID) error 
 	return apiresponse.RespondOK(c, user)
 }
 
-func (ctrl *UserController) UpdateUserBaseCurrency(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *UserController) UpdateUserBaseCurrency(c fiber.Ctx, userID uuid.UUID) error {
 
 	req := &usermodel.UpdateBaseCurrencyRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -57,9 +57,9 @@ func (ctrl *UserController) UpdateUserBaseCurrency(c *fiber.Ctx, userID uuid.UUI
 	return apiresponse.RespondOK(c, user)
 }
 
-func (ctrl *UserController) UpdateUserTheme(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *UserController) UpdateUserTheme(c fiber.Ctx, userID uuid.UUID) error {
 	req := &usermodel.UpdateThemeRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 
@@ -71,9 +71,9 @@ func (ctrl *UserController) UpdateUserTheme(c *fiber.Ctx, userID uuid.UUID) erro
 	return apiresponse.RespondOK(c, user)
 }
 
-func (ctrl *UserController) UpdateUserLocale(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *UserController) UpdateUserLocale(c fiber.Ctx, userID uuid.UUID) error {
 	req := &usermodel.UpdateLocaleRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
 	}
 

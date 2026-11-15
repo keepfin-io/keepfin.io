@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -385,7 +385,7 @@ func TestHoldingsSearchHTTPAccountBoundary(t *testing.T) {
 	}
 	controller := holdingcontroller.NewHoldingController(writer, accountservice.NewAccountService(db), index)
 	app := fiber.New()
-	app.Use(func(c *fiber.Ctx) error {
+	app.Use(func(c fiber.Ctx) error {
 		// Simulate the identity already verified by the session middleware.
 		id := user
 		if c.Get("X-Test-User") == "other" {
@@ -407,7 +407,7 @@ func TestHoldingsSearchHTTPAccountBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/accounts/"+account.ID.String()+"/holdings/search"+tc.query, nil)
 			req.Header.Set("X-Test-User", tc.identity)
-			response, err := app.Test(req, 5000)
+			response, err := app.Test(req, fiber.TestConfig{Timeout: 5 * time.Second})
 			if err != nil {
 				t.Fatal(err)
 			}

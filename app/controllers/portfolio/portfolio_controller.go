@@ -1,7 +1,7 @@
 package portfolio
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"keepnode/pkg/apiresponse"
 
@@ -21,7 +21,7 @@ func NewPortfolioController(p *portfolioservice.PortfolioService, a *activityser
 	return &PortfolioController{p, a, accounts}
 }
 
-func (ctrl *PortfolioController) requireOwnedAccountID(c *fiber.Ctx, userID uuid.UUID) (uuid.UUID, error) {
+func (ctrl *PortfolioController) requireOwnedAccountID(c fiber.Ctx, userID uuid.UUID) (uuid.UUID, error) {
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return uuid.Nil, fiber.NewError(400, "Invalid account ID")
@@ -32,7 +32,7 @@ func (ctrl *PortfolioController) requireOwnedAccountID(c *fiber.Ctx, userID uuid
 	return id, nil
 }
 
-func (ctrl *PortfolioController) GetPortfolioReport(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *PortfolioController) GetPortfolioReport(c fiber.Ctx, userID uuid.UUID) error {
 	var account *uuid.UUID
 	if c.Query("account_id") != "" {
 		id, e := uuid.Parse(c.Query("account_id"))
@@ -65,7 +65,7 @@ func (ctrl *PortfolioController) GetPortfolioReport(c *fiber.Ctx, userID uuid.UU
 	return apiresponse.RespondOK(c, report)
 }
 
-func (ctrl *PortfolioController) UpdateAccountActivity(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *PortfolioController) UpdateAccountActivity(c fiber.Ctx, userID uuid.UUID) error {
 	account, err := ctrl.requireOwnedAccountID(c, userID)
 	if err != nil {
 		return err
@@ -75,7 +75,7 @@ func (ctrl *PortfolioController) UpdateAccountActivity(c *fiber.Ctx, userID uuid
 		return fiber.NewError(400, "Invalid activity ID")
 	}
 	var req activitymodel.CreateActivityRequest
-	if err = c.BodyParser(&req); err != nil {
+	if err = c.Bind().Body(&req); err != nil {
 		return fiber.NewError(400, "Invalid activity")
 	}
 	a, err := ctrl.activities.UpdateActivity(id, account, &req)
@@ -85,9 +85,9 @@ func (ctrl *PortfolioController) UpdateAccountActivity(c *fiber.Ctx, userID uuid
 	return apiresponse.RespondOK(c, a)
 }
 
-func (ctrl *PortfolioController) CreateAccountTransfer(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *PortfolioController) CreateAccountTransfer(c fiber.Ctx, userID uuid.UUID) error {
 	var req activityservice.TransferRequest
-	if err := c.BodyParser(&req); err != nil {
+	if err := c.Bind().Body(&req); err != nil {
 		return fiber.NewError(400, "Invalid transfer")
 	}
 	if err := ctrl.activities.Transfer(userID, req); err != nil {
@@ -96,7 +96,7 @@ func (ctrl *PortfolioController) CreateAccountTransfer(c *fiber.Ctx, userID uuid
 	return apiresponse.RespondOK[any](c, nil)
 }
 
-func (ctrl *PortfolioController) ImportAccountActivities(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *PortfolioController) ImportAccountActivities(c fiber.Ctx, userID uuid.UUID) error {
 	account, err := ctrl.requireOwnedAccountID(c, userID)
 	if err != nil {
 		return err
@@ -106,7 +106,7 @@ func (ctrl *PortfolioController) ImportAccountActivities(c *fiber.Ctx, userID uu
 		JSON   string `json:"json"`
 		Commit bool   `json:"commit"`
 	}
-	if err = c.BodyParser(&req); err != nil {
+	if err = c.Bind().Body(&req); err != nil {
 		return fiber.NewError(400, "Invalid CSV request")
 	}
 	var result *activityservice.ImportResult
@@ -121,7 +121,7 @@ func (ctrl *PortfolioController) ImportAccountActivities(c *fiber.Ctx, userID uu
 	return apiresponse.RespondOK(c, result)
 }
 
-func (ctrl *PortfolioController) ExportAccountActivities(c *fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *PortfolioController) ExportAccountActivities(c fiber.Ctx, userID uuid.UUID) error {
 	account, err := ctrl.requireOwnedAccountID(c, userID)
 	if err != nil {
 		return err
