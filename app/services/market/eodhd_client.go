@@ -225,3 +225,30 @@ func (c *EODHDClient) SearchSymbol(query string, limit int) ([]marketmodel.Searc
 
 	return results, nil
 }
+
+// EODHD uses Keepfin's CODE.EXCHANGE symbols as they are and covers every
+// exchange Keepfin knows, including Borsa Istanbul.
+func (c *EODHDClient) ID() string        { return "eodhd" }
+func (c *EODHDClient) Configured() bool  { return c != nil && c.APIToken != "" }
+func (c *EODHDClient) BatchQuotes() bool { return true }
+
+func (c *EODHDClient) Supports(symbol string) bool {
+	code, _ := splitSymbol(symbol)
+	return code != "" && !strings.HasPrefix(code, "MANUAL-")
+}
+
+func (c *EODHDClient) History(symbol, from, to string) ([]marketmodel.EODData, error) {
+	return c.GetEODData(strings.ToUpper(symbol), "", from, to, "d", "a")
+}
+
+func (c *EODHDClient) Quotes(symbols []string) ([]marketmodel.LivePrice, error) {
+	return c.GetMultipleLivePrices(symbols)
+}
+
+func (c *EODHDClient) Search(query string, limit int) ([]marketmodel.SearchResult, error) {
+	return c.SearchSymbol(query, limit)
+}
+
+func (c *EODHDClient) QuoteCurrency(symbol string) (string, error) {
+	return currencyBySearch(c.SearchSymbol, symbol)
+}

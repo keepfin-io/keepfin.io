@@ -149,27 +149,28 @@ func (s session) nextOpen(now time.Time) time.Time {
 	return now.Add(24 * time.Hour)
 }
 
-// nextDailySync is the first close-plus-settle time strictly after now.
-func nextDailySync(symbol string, now time.Time) time.Time {
-	return sessionOf(symbol).nextClose(now.Add(-settleDelay)).Add(settleDelay)
+// nextDailySync is the first close-plus-delay time strictly after now. delay
+// is how long the provider takes to publish a close (settleDelay by default).
+func nextDailySync(symbol string, now time.Time, delay time.Duration) time.Time {
+	return sessionOf(symbol).nextClose(now.Add(-delay)).Add(delay)
 }
 
 // expectedClose returns the latest session date whose close should already be
 // published, and when it became due.
-func expectedClose(symbol string, now time.Time) (string, time.Time) {
-	day, closedAt := sessionOf(symbol).lastClose(now.Add(-settleDelay))
-	return day, closedAt.Add(settleDelay)
+func expectedClose(symbol string, now time.Time, delay time.Duration) (string, time.Time) {
+	day, closedAt := sessionOf(symbol).lastClose(now.Add(-delay))
+	return day, closedAt.Add(delay)
 }
 
 // dailyAfter schedules the next daily sync after a successful fetch. A missing
 // close is re-checked hourly for a while (late provider data), then treated as
 // a holiday.
-func dailyAfter(symbol, lastPriceDate string, now time.Time) time.Time {
-	expected, dueAt := expectedClose(symbol, now)
+func dailyAfter(symbol, lastPriceDate string, now time.Time, delay time.Duration) time.Time {
+	expected, dueAt := expectedClose(symbol, now, delay)
 	if lastPriceDate < expected && now.Sub(dueAt) < lateWindow {
 		return now.Add(time.Hour)
 	}
-	return nextDailySync(symbol, now)
+	return nextDailySync(symbol, now, delay)
 }
 
 // nextQuote schedules the next intraday quote: interval later while the

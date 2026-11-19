@@ -95,11 +95,13 @@ func saveQuoteCurrency(db *gorm.DB, symbol, currency string) error {
 	}).Create(&marketmodel.Instrument{Symbol: symbol, Currency: currency, CurrencyCheckedAt: &now}).Error
 }
 
-// LookupQuoteCurrency asks the active provider which currency quotes symbol.
-// ok is false when the provider could not be asked; an unlisted symbol
-// returns "" with ok true so the miss can be cached.
+// LookupQuoteCurrency asks the providers that cover symbol, preferred first,
+// which currency quotes it. ok is false when no provider could be asked; an
+// unlisted symbol returns "" with ok true so the miss can be cached.
 func (s *MarketService) LookupQuoteCurrency(symbol string) (string, bool) {
-	if !s.Configured(s.Provider()) {
+	symbol = strings.ToUpper(strings.TrimSpace(symbol))
+	providers, err := s.eligible(symbol)
+	if err != nil {
 		return "", false
 	}
 	s.mu.RLock()
@@ -108,28 +110,24 @@ func (s *MarketService) LookupQuoteCurrency(symbol string) (string, bool) {
 	if failed && time.Since(failedAt) < failedLookupRetry {
 		return "", false
 	}
-	code, exchange := symbol, "US"
-	if i := strings.LastIndex(symbol, "."); i > 0 {
-		code, exchange = symbol[:i], symbol[i+1:]
-	}
-	results, err := s.SearchAssets(&marketmodel.SearchRequest{Query: code, Limit: 50})
-	s.mu.Lock()
-	if err != nil {
-		if s.failedLookups == nil {
-			s.failedLookups = map[string]time.Time{}
+	currency, answered := "", false
+	for _, p := range providers {
+		found, err := p.QuoteCurrency(symbol)
+		if err != nil {
+			continue
 		}
-		s.failedLookups[symbol] = time.Now()
-	} else {
+		answered = true
+		if found != "" {
+			currency = normalizeQuoteCurrency(found)
+			break
+		}
+	}
+	s.mu.Lock()
+	if answered {
 		delete(s.failedLookups, symbol)
+	} else {
+		s.failedLookups[symbol] = time.Now()
 	}
 	s.mu.Unlock()
-	if err != nil {
-		return "", false
-	}
-	for _, r := range results {
-		if strings.EqualFold(r.Code, code) && strings.EqualFold(r.Exchange, exchange) {
-			return normalizeQuoteCurrency(r.Currency), true
-		}
-	}
-	return "", true
+	return currency, answered
 }

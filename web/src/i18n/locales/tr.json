@@ -649,7 +649,12 @@
     "signInForPrivate": "Özel erişim için giriş yap",
     "readOnlyShare": "Salt okunur portföy raporu. Özel bağlantılar, sahibinin veya alıcının oturumunu gerektirir; gerekirse giriş yapıp bağlantıyı yeniden aç.",
     "currentProvider": "Mevcut sağlayıcı",
-    "providerHint": "API anahtarları sunucuda kalır. Keepfin fiyatları arka planda kendi veritabanına kopyalar; sayfalar sağlayıcıyı beklemez. Alpha Vantage burada ABD varlıklarını ve günlük dövizi destekler; temettü aktarımı EODHD kullanır.",
+    "providerHint": "API anahtarları sunucuda kalır. Keepfin fiyatları her işlem gününde bir kez kendi veritabanına kopyalar; sayfalar sağlayıcıyı beklemez. Önce kullanımdaki sağlayıcıya sorulur; onun kapsamadığı varlıkları yapılandırılmış diğer sağlayıcılar karşılar. Temettü aktarımı EODHD kullanır.",
+    "providerCoverage": {
+      "tiingo": "ABD hisseleri, ETF ve fonlar, kripto, döviz",
+      "eodhd": "Borsa İstanbul dahil tüm borsalar",
+      "alpha-vantage": "ABD varlıkları ve günlük döviz"
+    },
     "configured": "Yapılandırıldı",
     "notConfigured": "Anahtar eksik",
     "refreshHistory": "Daha eski fiyat geçmişini yükle",
@@ -806,6 +811,7 @@
     "emptyJobs": "Bir hesaba veya izleme listene varlık eklediğinde fiyatları otomatik güncellenmeye başlar.",
     "nextUpdate": "Sonraki güncelleme",
     "historyFrom": "Geçmiş başlangıcı",
+    "source": "Kaynak",
     "syncStatus": {
       "queued": "Bekliyor",
       "running": "Güncelleniyor",

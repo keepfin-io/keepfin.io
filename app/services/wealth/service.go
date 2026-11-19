@@ -43,7 +43,7 @@ type Service struct {
 func New(db *gorm.DB, market *marketservice.MarketService, activities *activityservice.ActivityService, report *portfolioservice.PortfolioService) *Service {
 	return &Service{
 		DB: db, Market: market, Activities: activities, Portfolio: report,
-		Sync:            marketservice.NewSyncer(db, market, marketservice.SyncConfig{QuoteInterval: 15 * time.Minute, RequestGap: time.Second}),
+		Sync:            marketservice.NewSyncer(db, market, marketservice.DefaultSyncConfig),
 		defaultProvider: market.Provider(),
 	}
 }

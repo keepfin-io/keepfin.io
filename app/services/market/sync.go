@@ -34,24 +34,30 @@ const (
 	failedAttempts = 3
 )
 
-// SyncSource is the provider surface the market sync worker uses.
+// SyncSource is the provider surface the market sync worker uses. History
+// returns the ID of the provider that served the closes. A source may also
+// implement PublishDelay(symbol) to say when an exchange's closes appear.
 type SyncSource interface {
-	GetHistoricalData(*marketmodel.EODRequest) ([]marketmodel.EODData, error)
+	History(symbol, from, to string) ([]marketmodel.EODData, string, error)
 	GetMultipleLivePrices([]string) ([]marketmodel.LivePrice, error)
 	LookupQuoteCurrency(symbol string) (string, bool)
 }
 
 type SyncConfig struct {
 	// QuoteInterval is the delay between intraday quotes while an exchange is
-	// open. Zero disables intraday quotes; daily closes are always synced.
+	// open. Zero (the default) disables intraday quotes, so each symbol costs one
+	// provider request per trading day; daily closes are always synced.
 	QuoteInterval time.Duration
 	// RequestGap is the minimum pause between provider requests on one replica.
 	RequestGap time.Duration
 }
 
+// DefaultSyncConfig syncs daily closes only, one request per second at most.
+var DefaultSyncConfig = SyncConfig{RequestGap: time.Second}
+
 // SyncConfigFromEnv reads MARKET_QUOTE_INTERVAL and MARKET_REQUEST_GAP.
 func SyncConfigFromEnv() (SyncConfig, error) {
-	config := SyncConfig{QuoteInterval: 15 * time.Minute, RequestGap: time.Second}
+	config := DefaultSyncConfig
 	for name, target := range map[string]*time.Duration{"MARKET_QUOTE_INTERVAL": &config.QuoteInterval, "MARKET_REQUEST_GAP": &config.RequestGap} {
 		raw := strings.TrimSpace(os.Getenv(name))
 		if raw == "" {
@@ -243,14 +249,27 @@ func (s *Syncer) syncNextDaily(ctx context.Context) (bool, error) {
 	from, backfill := fetchRange(*inst, now)
 	// Providers interpret dates in the exchange's zone; tomorrow covers every zone.
 	to := now.AddDate(0, 0, 1).Format(dateLayout)
-	data, fetchErr := s.source.GetHistoricalData(&marketmodel.EODRequest{Symbol: inst.Symbol, From: from, To: to, Period: "d", Order: "a"})
+	data, source, fetchErr := s.source.History(inst.Symbol, from, to)
+	db := s.db.WithContext(context.WithoutCancel(ctx))
+	var provider *ProviderError
+	if errors.As(fetchErr, &provider) && provider.Budget {
+		// Keepfin held the request back to stay within the plan's allowance.
+		// That is not a provider failure: wait for the budget without a penalty.
+		retryAt := provider.RetryAt
+		if !retryAt.After(now) {
+			retryAt = now.Add(time.Minute)
+		}
+		return true, db.Model(&marketmodel.Instrument{}).Where("symbol = ?", inst.Symbol).Updates(map[string]any{
+			"lease_until": nil, "next_sync_at": retryAt,
+		}).Error
+	}
 	rows := []marketmodel.MarketPrice{}
 	last := inst.LastPriceDate
 	for _, d := range data {
 		if _, e := time.Parse(dateLayout, d.Date); e != nil || d.Date < from || !portfolio.ValidNumber(d.Close) || d.Close <= 0 {
 			continue
 		}
-		rows = append(rows, marketmodel.MarketPrice{Symbol: inst.Symbol, Date: d.Date, Close: d.Close})
+		rows = append(rows, marketmodel.MarketPrice{Symbol: inst.Symbol, Date: d.Date, Close: d.Close, Source: source})
 		if d.Date > last {
 			last = d.Date
 		}
@@ -258,7 +277,6 @@ func (s *Syncer) syncNextDaily(ctx context.Context) (bool, error) {
 	if fetchErr == nil && len(rows) == 0 && last == "" {
 		fetchErr = errors.New("the provider returned no prices for this symbol")
 	}
-	db := s.db.WithContext(context.WithoutCancel(ctx))
 	if fetchErr == nil {
 		fetchErr = db.Clauses(clause.OnConflict{UpdateAll: true}).CreateInBatches(rows, 500).Error
 	}
@@ -271,7 +289,10 @@ func (s *Syncer) syncNextDaily(ctx context.Context) (bool, error) {
 	}
 	updates := map[string]any{
 		"lease_until": nil, "attempts": 0, "last_error": "", "synced_at": now,
-		"last_price_date": last, "next_sync_at": dailyAfter(inst.Symbol, last, now),
+		"last_price_date": last, "next_sync_at": dailyAfter(inst.Symbol, last, now, s.publishDelay(inst.Symbol)),
+	}
+	if source != "" {
+		updates["source"] = source
 	}
 	if backfill {
 		updates["backfilled_from"] = from
@@ -281,6 +302,14 @@ func (s *Syncer) syncNextDaily(ctx context.Context) (bool, error) {
 	}
 	s.resolveCurrency(ctx, *inst)
 	return true, nil
+}
+
+// publishDelay is how long after a close the source publishes it.
+func (s *Syncer) publishDelay(symbol string) time.Duration {
+	if d, ok := s.source.(publishDelayer); ok {
+		return d.PublishDelay(symbol)
+	}
+	return settleDelay
 }
 
 // resolveCurrency records the listing currency once per symbol. Unresolved
@@ -370,7 +399,7 @@ func StoreQuote(db *gorm.DB, symbol string, q marketmodel.LivePrice, now time.Ti
 		previous = 0
 	}
 	return db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&marketmodel.Quote{
-		Symbol: symbol, Price: q.Close, PreviousClose: previous, QuotedAt: quotedAt, FetchedAt: now,
+		Symbol: symbol, Price: q.Close, PreviousClose: previous, QuotedAt: quotedAt, FetchedAt: now, Source: q.Source,
 	}).Error
 }
 

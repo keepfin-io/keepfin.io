@@ -25,7 +25,7 @@ func (s *Service) MarketConfiguration() (map[string]any, error) {
 	if err := s.LoadProvider(); err != nil {
 		return nil, err
 	}
-	return map[string]any{"provider": s.Market.Provider(), "providers": []map[string]any{{"id": "eodhd", "configured": s.Market.Configured("eodhd")}, {"id": "alpha-vantage", "configured": s.Market.Configured("alpha-vantage")}}}, nil
+	return map[string]any{"provider": s.Market.Provider(), "providers": s.Market.Providers()}, nil
 }
 func (s *Service) LoadProvider() error {
 	return s.loadProvider(context.Background())
@@ -43,10 +43,7 @@ func (s *Service) loadProvider(ctx context.Context) error {
 		return result.Error
 	}
 	provider := s.defaultProvider
-	if provider == "" {
-		provider = "eodhd"
-	}
-	if result.RowsAffected > 0 {
+	if result.RowsAffected > 0 && s.Market.Known(config.Provider) {
 		provider = config.Provider
 	}
 	if err := s.Market.SetProvider(provider); err != nil {
@@ -71,11 +68,11 @@ func (s *Service) SetProvider(user uuid.UUID, name string) error {
 	if !s.IsAdmin(user) {
 		return ErrNotFound
 	}
+	if !s.Market.Known(name) {
+		return errors.New("invalid provider")
+	}
 	if !s.Market.Configured(name) {
 		return errors.New("configure the provider API key on the server first")
-	}
-	if name != "eodhd" && name != "alpha-vantage" {
-		return errors.New("invalid provider")
 	}
 	s.providerMu.Lock()
 	defer s.providerMu.Unlock()
@@ -93,6 +90,7 @@ func (s *Service) SetProvider(user uuid.UUID, name string) error {
 type SyncStatus struct {
 	Symbol         string     `json:"symbol"`
 	Status         string     `json:"status"`
+	Source         string     `json:"source"`
 	Currency       string     `json:"currency"`
 	HistoryFrom    string     `json:"history_from"`
 	BackfilledFrom string     `json:"backfilled_from"`
@@ -106,7 +104,7 @@ type SyncStatus struct {
 
 func syncStatus(inst marketmodel.Instrument, now time.Time) SyncStatus {
 	return SyncStatus{
-		Symbol: inst.Symbol, Status: marketservice.SyncState(inst, now), Currency: inst.Currency,
+		Symbol: inst.Symbol, Status: marketservice.SyncState(inst, now), Source: inst.Source, Currency: inst.Currency,
 		HistoryFrom: inst.HistoryFrom, BackfilledFrom: inst.BackfilledFrom, LastPriceDate: inst.LastPriceDate,
 		SyncedAt: inst.SyncedAt, NextSyncAt: inst.NextSyncAt, QuotedAt: inst.QuotedAt,
 		Attempts: inst.Attempts, Error: inst.LastError,

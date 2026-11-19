@@ -22,6 +22,8 @@ type LivePrice struct {
 	PreviousClose float64 `json:"previousClose"`
 	Change        float64 `json:"change"`
 	ChangeP       float64 `json:"change_p"`
+	// Source is the Keepfin provider ID that produced the price.
+	Source string `json:"source,omitempty"`
 }
 
 type SearchResult struct {

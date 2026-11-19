@@ -11,7 +11,10 @@
       </div>
       <ul role="list" class="divide-y">
         <li v-for="p in configuration.providers" :key="p.id" class="flex flex-wrap items-center gap-3 px-5 py-3">
-          <p class="flex-1 font-medium">{{ p.id }}</p>
+          <div class="min-w-0 flex-1">
+            <p class="font-medium">{{ p.id }}</p>
+            <p class="text-xs text-muted-foreground">{{ t(`wealth.providerCoverage.${p.id}`, '') }}</p>
+          </div>
           <StatusBadge :tone="p.configured ? 'success' : 'neutral'">{{ t(p.configured ? 'wealth.configured' : 'wealth.notConfigured') }}</StatusBadge>
           <StatusBadge v-if="configuration.provider === p.id" tone="info">{{ t('wealth.inUse') }}</StatusBadge>
           <Button v-else-if="admin" size="sm" variant="outline" :disabled="busy || !p.configured" @click="selectProvider(p.id)">{{ t('wealth.useProvider') }}</Button>
@@ -45,6 +48,7 @@
               <p class="text-xs text-muted-foreground">
                 {{ t('wealth.lastPrice') }}: {{ row.last_price_date || '—' }} · {{ t('wealth.nextUpdate') }}: {{ dateTime(row.next_sync_at) }}
                 <template v-if="row.history_from"> · {{ t('wealth.historyFrom') }}: {{ row.history_from }}</template>
+                <template v-if="row.source"> · {{ t('wealth.source') }}: {{ row.source }}</template>
                 <template v-if="row.attempts"> · {{ t('wealth.attempts') }}: {{ row.attempts }}</template>
               </p>
               <p v-if="row.error" class="mt-1 text-xs text-destructive">{{ row.error }}</p>

@@ -72,22 +72,22 @@ type fakeSource struct {
 	today func() string
 }
 
-func (f *fakeSource) GetHistoricalData(r *marketmodel.EODRequest) ([]marketmodel.EODData, error) {
+func (f *fakeSource) History(symbol, from, to string) ([]marketmodel.EODData, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.history = append(f.history, r.Symbol+" "+r.From)
+	f.history = append(f.history, symbol+" "+from)
 	if f.err != nil {
-		return nil, f.err
+		return nil, "", f.err
 	}
-	last := r.To
+	last := to
 	if f.today != nil && f.today() < last {
 		last = f.today()
 	}
-	if through, ok := f.through[r.Symbol]; ok && through < last {
+	if through, ok := f.through[symbol]; ok && through < last {
 		last = through
 	}
 	out := []marketmodel.EODData{}
-	day, _ := time.Parse(dateLayout, r.From)
+	day, _ := time.Parse(dateLayout, from)
 	for i := 0; day.Format(dateLayout) <= last; day = day.AddDate(0, 0, 1) {
 		if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
 			continue
@@ -95,7 +95,7 @@ func (f *fakeSource) GetHistoricalData(r *marketmodel.EODRequest) ([]marketmodel
 		i++
 		out = append(out, marketmodel.EODData{Date: day.Format(dateLayout), Close: 100 + float64(i)})
 	}
-	return out, nil
+	return out, "fake", nil
 }
 
 func (f *fakeSource) GetMultipleLivePrices(symbols []string) ([]marketmodel.LivePrice, error) {
@@ -104,7 +104,7 @@ func (f *fakeSource) GetMultipleLivePrices(symbols []string) ([]marketmodel.Live
 	f.quotes = append(f.quotes, append([]string{}, symbols...))
 	out := []marketmodel.LivePrice{}
 	for _, symbol := range symbols {
-		out = append(out, marketmodel.LivePrice{Code: symbol, Close: 11, PreviousClose: 10, Timestamp: f.quoteTime.Unix()})
+		out = append(out, marketmodel.LivePrice{Code: symbol, Close: 11, PreviousClose: 10, Timestamp: f.quoteTime.Unix(), Source: "fake"})
 	}
 	return out, nil
 }
@@ -411,5 +411,45 @@ func TestSyncerLeasesOneInstrumentPerClaim(t *testing.T) {
 	now = now.Add(syncLease + time.Second)
 	if again, err := s.claimDaily(context.Background()); err != nil || again == nil {
 		t.Fatalf("expired lease %+v %v", again, err)
+	}
+}
+
+func TestSyncerWaitsForASpentBudgetWithoutCountingFailures(t *testing.T) {
+	db := syncDB(t)
+	now := utc("2026-01-13T22:00:00Z")
+	retryAt := now.Add(40 * time.Minute)
+	source := &fakeSource{err: &ProviderError{StatusCode: 429, Budget: true, RetryAt: retryAt}}
+	s := NewSyncer(db, source, SyncConfig{})
+	s.now = func() time.Time { return now }
+	s.discoveredAt = now
+	for _, symbol := range []string{"ABC.US", "XYZ.US"} {
+		if err := track(db, symbol, "2026-01-01", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain(t, s)
+	for _, symbol := range []string{"ABC.US", "XYZ.US"} {
+		inst := instrument(t, db, symbol)
+		if inst.Attempts != 0 || inst.LastError != "" || !inst.NextSyncAt.Equal(retryAt) || inst.LeaseUntil != nil || SyncState(inst, now) == "failed" {
+			t.Fatalf("budget wait counted as a failure: %+v", inst)
+		}
+	}
+	// Once the budget has room again the backfill runs and records its source.
+	source.err = nil
+	source.takeHistory()
+	now = retryAt
+	drain(t, s)
+	sameCalls(t, source.takeHistory(), "ABC.US 2026-01-01", "XYZ.US 2026-01-01")
+	abc := instrument(t, db, "ABC.US")
+	if abc.Source != "fake" || abc.LastPriceDate == "" {
+		t.Fatalf("synced instrument %+v", abc)
+	}
+	var price marketmodel.MarketPrice
+	if err := db.First(&price, "symbol = ?", "ABC.US").Error; err != nil || price.Source != "fake" {
+		t.Fatalf("stored close %+v %v", price, err)
+	}
+	quotes, err := StoredQuotes(db, []string{"ABC.US"})
+	if err != nil || len(quotes) != 1 || quotes[0].Source != "fake" {
+		t.Fatalf("stored quote source %+v %v", quotes, err)
 	}
 }

@@ -52,11 +52,14 @@ currently connected application flows, not the entire roadmap.
 - **Interface** — English and Turkish, light and dark themes, and responsive
   pages for account and transaction workflows.
 
-Market search, quotes, price history, and historical FX currently use **EODHD**.
-A background worker copies prices into PostgreSQL once per symbol, refreshes
-closes after each exchange closes and delayed quotes while it is open, so page
-loads never wait for the provider and request counts grow with the number of
-symbols, not users ([details](docs/background-workers.md#market-sync)).
+Market data comes from interchangeable providers: **Tiingo** (US stocks, ETFs,
+funds, crypto and FX), **EODHD** (every exchange, including Borsa Istanbul, and
+dividend import) and **Alpha Vantage**. Configure one or more; the preferred
+provider is tried first and the others cover what it does not
+([details](docs/background-workers.md#providers)). A background worker copies
+prices into PostgreSQL once per symbol and refreshes closes after each exchange
+closes, so page loads never wait for the provider and request counts grow with
+the number of symbols, not users ([details](docs/background-workers.md#market-sync)).
 Availability, delays, and request limits depend on your provider plan.
 Typesense powers holdings search; PostgreSQL remains the source of truth and
 provides a fallback when the search index is unavailable or behind.
@@ -87,13 +90,15 @@ the HTTP servers start. A failed setup stops startup. Use `make hot` rather than
 calling the development Compose file directly so these steps run in order.
 
 For market data, add your own token to the generated `.env` file, then restart
-the development stack:
+the development stack. Tiingo's free plan is enough for personal use:
 
 ```dotenv
-EODHD_API_TOKEN=your-eodhd-token
+MARKET_DATA_PROVIDER=tiingo
+TIINGO_API_TOKEN=your-tiingo-token
 ```
 
-Without a token, you can explore the application and manage accounts, but market
+Add `EODHD_API_TOKEN` as well for exchanges outside the US, such as Borsa
+Istanbul. Without a token, you can explore the application and manage accounts, but market
 search and valuations that need provider data will be unavailable. Keep API keys
 on the server; never put them in `VUE_APP_*` variables or commit local env files.
 

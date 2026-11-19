@@ -47,8 +47,8 @@ func StoredQuotes(db *gorm.DB, symbols []string) ([]marketmodel.LivePrice, error
 		return out, nil
 	}
 	closes := []marketmodel.MarketPrice{}
-	if err := db.Raw(`SELECT symbol, date, close FROM (
-  SELECT symbol, date, close, row_number() OVER (PARTITION BY symbol ORDER BY date DESC) AS position
+	if err := db.Raw(`SELECT symbol, date, close, source FROM (
+  SELECT symbol, date, close, source, row_number() OVER (PARTITION BY symbol ORDER BY date DESC) AS position
   FROM market_prices WHERE symbol IN ?
 ) latest WHERE position <= 2`, symbols).Scan(&closes).Error; err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func StoredQuotes(db *gorm.DB, symbols []string) ([]marketmodel.LivePrice, error
 	bySymbol := map[string][]marketmodel.MarketPrice{}
 	for _, c := range closes {
 		if v, ok := corrected[c.Symbol+"|"+c.Date]; ok {
-			c.Close = v
+			c.Close, c.Source = v, "correction"
 		}
 		bySymbol[c.Symbol] = append(bySymbol[c.Symbol], c)
 	}
@@ -84,13 +84,13 @@ func StoredQuotes(db *gorm.DB, symbols []string) ([]marketmodel.LivePrice, error
 		q, hasQuote := quoteOf[symbol]
 		switch {
 		case hasQuote && (len(rows) == 0 || sessionDate(symbol, q.QuotedAt) > rows[0].Date):
-			lp.Close, lp.PreviousClose, lp.Timestamp = q.Price, q.PreviousClose, q.QuotedAt.Unix()
+			lp.Close, lp.PreviousClose, lp.Timestamp, lp.Source = q.Price, q.PreviousClose, q.QuotedAt.Unix(), q.Source
 			if lp.PreviousClose <= 0 && len(rows) > 0 {
 				lp.PreviousClose = rows[0].Close
 			}
 		case len(rows) > 0:
 			day, _ := time.Parse(dateLayout, rows[0].Date)
-			lp.Close, lp.Timestamp = rows[0].Close, day.Unix()
+			lp.Close, lp.Timestamp, lp.Source = rows[0].Close, day.Unix(), rows[0].Source
 			if len(rows) > 1 {
 				lp.PreviousClose = rows[1].Close
 			}

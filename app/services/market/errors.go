@@ -3,6 +3,7 @@ package market
 import (
 	"errors"
 	"net/http"
+	"time"
 )
 
 var ErrProviderNotConfigured = errors.New("market data provider is not configured")
@@ -11,6 +12,11 @@ var ErrProviderNotConfigured = errors.New("market data provider is not configure
 // credentials or request. Do not forward provider bodies or credential URLs.
 type ProviderError struct {
 	StatusCode int
+	// Budget is set when Keepfin itself held the request back to stay within
+	// the provider plan's allowance; RetryAt says when the next request fits.
+	// The sync worker defers such work instead of counting a failure.
+	Budget  bool
+	RetryAt time.Time
 }
 
 func (e *ProviderError) Code() string {

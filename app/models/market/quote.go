@@ -10,6 +10,7 @@ type Quote struct {
 	PreviousClose float64   `gorm:"type:decimal(24,10);not null;default:0" json:"previous_close"`
 	QuotedAt      time.Time `gorm:"not null" json:"quoted_at"`
 	FetchedAt     time.Time `gorm:"not null" json:"fetched_at"`
+	Source        string    `gorm:"type:varchar(32);not null;default:''" json:"source"`
 }
 
 func (Quote) TableName() string {

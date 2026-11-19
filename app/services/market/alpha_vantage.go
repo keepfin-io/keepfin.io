@@ -178,3 +178,43 @@ func (c *AlphaVantageClient) Search(req *model.SearchRequest) ([]model.SearchRes
 	}
 	return out, nil
 }
+
+// alphaProvider adapts the Alpha Vantage client to the Provider interface.
+type alphaProvider struct{ *AlphaVantageClient }
+
+func (p alphaProvider) ID() string       { return "alpha-vantage" }
+func (p alphaProvider) Configured() bool { return p.AlphaVantageClient != nil && p.APIKey != "" }
+
+func (p alphaProvider) Supports(symbol string) bool {
+	_, exchange, err := alphaSymbol(strings.ToUpper(symbol), "")
+	return err == nil && (exchange == "US" || exchange == "FOREX")
+}
+
+func (p alphaProvider) History(symbol, from, to string) ([]model.EODData, error) {
+	return p.AlphaVantageClient.History(&model.EODRequest{Symbol: strings.ToUpper(symbol), From: from, To: to, Period: "d", Order: "a"})
+}
+
+func (p alphaProvider) Quotes(symbols []string) ([]model.LivePrice, error) {
+	out := []model.LivePrice{}
+	for _, symbol := range symbols {
+		quote, err := p.Quote(&model.LivePriceRequest{Symbol: symbol})
+		if err != nil {
+			return out, err
+		}
+		out = append(out, *quote)
+	}
+	return out, nil
+}
+
+func (p alphaProvider) Search(query string, limit int) ([]model.SearchResult, error) {
+	return p.AlphaVantageClient.Search(&model.SearchRequest{Query: query, Limit: limit})
+}
+
+// QuoteCurrency needs no request: Keepfin uses Alpha Vantage for US listings,
+// which trade in dollars, and currency pairs, which have no quote currency.
+func (p alphaProvider) QuoteCurrency(symbol string) (string, error) {
+	if _, exchange, err := alphaSymbol(strings.ToUpper(symbol), ""); err == nil && exchange == "US" {
+		return "USD", nil
+	}
+	return "", nil
+}

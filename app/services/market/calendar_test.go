@@ -36,7 +36,7 @@ func TestNextDailySyncFollowsEachExchangeClose(t *testing.T) {
 		{"unknown exchange", "ABC.XYZ", "2026-01-13T10:00:00Z", "2026-01-13T22:30:00Z"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := nextDailySync(c.symbol, utc(c.now)); !got.Equal(utc(c.want)) {
+			if got := nextDailySync(c.symbol, utc(c.now), settleDelay); !got.Equal(utc(c.want)) {
 				t.Fatalf("nextDailySync(%s, %s) = %s, want %s", c.symbol, c.now, got.UTC().Format(time.RFC3339), c.want)
 			}
 		})
@@ -50,7 +50,7 @@ func TestExpectedCloseUsesSessionDates(t *testing.T) {
 		{"AAPL.US", "2026-01-18T12:00:00Z", "2026-01-16"}, // Sunday: Friday's close
 		{"BTC-USD.CC", "2026-01-18T00:45:00Z", "2026-01-17"},
 	} {
-		if got, _ := expectedClose(c.symbol, utc(c.now)); got != c.want {
+		if got, _ := expectedClose(c.symbol, utc(c.now), settleDelay); got != c.want {
 			t.Fatalf("expectedClose(%s, %s) = %s, want %s", c.symbol, c.now, got, c.want)
 		}
 	}
@@ -59,15 +59,15 @@ func TestExpectedCloseUsesSessionDates(t *testing.T) {
 func TestDailyAfterRechecksLateClosesThenWaitsForNextSession(t *testing.T) {
 	// Tuesday's close was due at 21:30 UTC but the provider has only Monday.
 	now := utc("2026-01-13T22:00:00Z")
-	if got := dailyAfter("AAPL.US", "2026-01-12", now); !got.Equal(now.Add(time.Hour)) {
+	if got := dailyAfter("AAPL.US", "2026-01-12", now, settleDelay); !got.Equal(now.Add(time.Hour)) {
 		t.Fatalf("late close re-check = %s", got)
 	}
 	// Six hours later it is treated as a holiday.
 	later := utc("2026-01-14T03:31:00Z")
-	if got := dailyAfter("AAPL.US", "2026-01-12", later); !got.Equal(utc("2026-01-14T21:30:00Z")) {
+	if got := dailyAfter("AAPL.US", "2026-01-12", later, settleDelay); !got.Equal(utc("2026-01-14T21:30:00Z")) {
 		t.Fatalf("holiday schedule = %s", got)
 	}
-	if got := dailyAfter("AAPL.US", "2026-01-13", now); !got.Equal(utc("2026-01-14T21:30:00Z")) {
+	if got := dailyAfter("AAPL.US", "2026-01-13", now, settleDelay); !got.Equal(utc("2026-01-14T21:30:00Z")) {
 		t.Fatalf("current close schedule = %s", got)
 	}
 }
@@ -126,13 +126,14 @@ func TestFetchRange(t *testing.T) {
 func TestSyncConfigFromEnv(t *testing.T) {
 	t.Setenv("MARKET_QUOTE_INTERVAL", "")
 	t.Setenv("MARKET_REQUEST_GAP", "")
+	// Intraday quotes are off by default: one request per symbol and day.
 	config, err := SyncConfigFromEnv()
-	if err != nil || config.QuoteInterval != 15*time.Minute || config.RequestGap != time.Second {
+	if err != nil || config.QuoteInterval != 0 || config.RequestGap != time.Second {
 		t.Fatalf("defaults %+v %v", config, err)
 	}
-	t.Setenv("MARKET_QUOTE_INTERVAL", "0")
+	t.Setenv("MARKET_QUOTE_INTERVAL", "15m")
 	t.Setenv("MARKET_REQUEST_GAP", "250ms")
-	if config, err = SyncConfigFromEnv(); err != nil || config.QuoteInterval != 0 || config.RequestGap != 250*time.Millisecond {
+	if config, err = SyncConfigFromEnv(); err != nil || config.QuoteInterval != 15*time.Minute || config.RequestGap != 250*time.Millisecond {
 		t.Fatalf("overrides %+v %v", config, err)
 	}
 	for _, value := range []string{"10s", "-1m", "soon"} {

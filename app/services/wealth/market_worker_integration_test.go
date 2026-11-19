@@ -50,7 +50,11 @@ func TestMarketProviderCacheAndInvalidation(t *testing.T) {
 }
 
 func TestMarketWorkerWakesAndPreservesRetryDelay(t *testing.T) {
+	// With no provider credentials every request fails locally, so the test
+	// never reaches a real provider.
 	t.Setenv("EODHD_API_TOKEN", "")
+	t.Setenv("TIINGO_API_TOKEN", "")
+	t.Setenv("ALPHA_VANTAGE_API_KEY", "")
 	t.Setenv("MARKET_DATA_PROVIDER", "eodhd")
 	db := wealthDB(t)
 	s := New(db, marketservice.NewMarketService(), nil, nil)

@@ -649,7 +649,12 @@
     "signInForPrivate": "Sign in for private access",
     "readOnlyShare": "Read-only portfolio report. Private links require the owner's or recipient's session; sign in and reopen the link if needed.",
     "currentProvider": "Current provider",
-    "providerHint": "API keys stay on the server. Keepfin copies prices into its own database in the background, so pages never wait for the provider. Alpha Vantage supports US instruments and daily FX here; dividend import uses EODHD.",
+    "providerHint": "API keys stay on the server. Keepfin copies prices into its own database once per trading day, so pages never wait for a provider. The provider in use is asked first; other configured providers cover the assets it does not. Dividend import uses EODHD.",
+    "providerCoverage": {
+      "tiingo": "US stocks, ETFs and funds, crypto, FX",
+      "eodhd": "All exchanges, including Borsa Istanbul",
+      "alpha-vantage": "US instruments and daily FX"
+    },
     "configured": "Configured",
     "notConfigured": "Key missing",
     "refreshHistory": "Load older price history",
@@ -806,6 +811,7 @@
     "emptyJobs": "Add an asset to an account or your watchlist and its prices start updating automatically.",
     "nextUpdate": "Next update",
     "historyFrom": "History from",
+    "source": "Source",
     "syncStatus": {
       "queued": "Waiting",
       "running": "Updating",
