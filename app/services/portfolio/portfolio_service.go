@@ -154,7 +154,7 @@ func (s *PortfolioService) Report(userID uuid.UUID, accountID *uuid.UUID, period
 		if l.account.OpeningDate != nil && portfolio.Day(*l.account.OpeningDate).Before(earliest) {
 			earliest = portfolio.Day(*l.account.OpeningDate)
 		}
-		if err = marketservice.ResolveOpeningRates(s.DB, s.market, l.account, l.events); err != nil {
+		if err = marketservice.ResolveOpeningRates(s.DB, l.account, l.events); err != nil {
 			return nil, err
 		}
 	}
@@ -179,7 +179,7 @@ func (s *PortfolioService) Report(userID uuid.UUID, accountID *uuid.UUID, period
 	}
 	r.From = start.Format("2006-01-02")
 	r.To = end.Format("2006-01-02")
-	book := marketservice.NewPriceBook(s.DB, s.market, earliest, end)
+	book := marketservice.NewPriceBook(s.DB, earliest, end)
 	transferCounts := map[uuid.UUID]int{}
 	for _, l := range ledgers {
 		for _, a := range l.events {

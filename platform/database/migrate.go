@@ -20,10 +20,11 @@ func AutoMigrate(db *gorm.DB) error {
 		&activitymodel.Activity{},
 		&marketmodel.MarketPrice{},
 		&marketmodel.Instrument{},
+		&marketmodel.Quote{},
 		&holdingmodel.SearchState{},
 		&wealthmodel.WatchItem{}, &wealthmodel.ManualAsset{}, &wealthmodel.ManualValuation{},
 		&wealthmodel.Liability{}, &wealthmodel.LiabilityBalance{}, &wealthmodel.Tag{}, &wealthmodel.TagAssignment{},
-		&wealthmodel.Preferences{}, &wealthmodel.Share{}, &wealthmodel.MarketJob{}, &wealthmodel.MarketConfig{}, &wealthmodel.PriceOverride{},
+		&wealthmodel.Preferences{}, &wealthmodel.Share{}, &wealthmodel.MarketConfig{}, &wealthmodel.PriceOverride{},
 	); err != nil {
 		return err
 	}

@@ -141,7 +141,7 @@ func (s *ActivityService) PrepareActivity(
 	if a.Currency == account.Currency {
 		a.ExchangeRate = 1
 	} else if a.ExchangeRate == 0 {
-		a.ExchangeRate, err = marketservice.NewPriceBook(s.DB, s.marketService, a.Date, a.Date).Rate(a.Currency, account.Currency, a.Date)
+		a.ExchangeRate, err = marketservice.NewPriceBook(s.DB, a.Date, a.Date).Rate(a.Currency, account.Currency, a.Date)
 		if err != nil {
 			return a, err
 		}
@@ -162,7 +162,7 @@ func (s *ActivityService) RebuildLedger(tx *gorm.DB, account accountmodel.Accoun
 	if err != nil {
 		return err
 	}
-	if err = marketservice.ResolveOpeningRates(tx, s.marketService, account, events); err != nil {
+	if err = marketservice.ResolveOpeningRates(tx, account, events); err != nil {
 		return err
 	}
 	state, err := portfolio.Replay(account, events, time.Now().UTC())

@@ -20,15 +20,14 @@
       <p class="flex items-start gap-2 border-t bg-muted/30 px-5 py-3 text-xs text-muted-foreground"><LuInfo class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{{ t('wealth.providerHint') }}</p>
     </div>
 
-    <form data-testid="market-job-form" class="overflow-hidden rounded-2xl border bg-card shadow-xs" @submit.prevent="queue">
+    <form data-testid="market-sync-form" class="overflow-hidden rounded-2xl border bg-card shadow-xs" @submit.prevent="requestHistory">
       <div class="border-b px-5 py-4">
         <h3 class="flex items-center gap-2 font-semibold"><LuHistory class="size-4 text-primary" aria-hidden="true" />{{ t('wealth.refreshHistory') }}</h3>
         <p class="mt-1 text-xs text-muted-foreground">{{ t('wealth.jobHint') }}</p>
       </div>
-      <div class="grid items-end gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-        <div class="space-y-2"><Label for="job-symbol"><LuTrendingUp class="size-4 text-muted-foreground" aria-hidden="true" />{{ t('portfolio.symbol') }}</Label><Input id="job-symbol" v-model="form.symbol" placeholder="AAPL.US" maxlength="20" required :disabled="busy" /></div>
-        <div class="space-y-2"><Label for="job-from"><LuCalendar class="size-4 text-muted-foreground" aria-hidden="true" />{{ t('wealth.from') }}</Label><Input id="job-from" v-model="form.from" type="date" :max="today" required :disabled="busy" /></div>
-        <div class="space-y-2"><Label for="job-to"><LuCalendar class="size-4 text-muted-foreground" aria-hidden="true" />{{ t('wealth.to') }}</Label><Input id="job-to" v-model="form.to" type="date" :min="form.from" :max="today" required :disabled="busy" /></div>
+      <div class="grid items-end gap-4 p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div class="space-y-2"><Label for="sync-symbol"><LuTrendingUp class="size-4 text-muted-foreground" aria-hidden="true" />{{ t('portfolio.symbol') }}</Label><Input id="sync-symbol" v-model="form.symbol" placeholder="AAPL.US" maxlength="20" required :disabled="busy" /></div>
+        <div class="space-y-2"><Label for="sync-from"><LuCalendar class="size-4 text-muted-foreground" aria-hidden="true" />{{ t('wealth.from') }}</Label><Input id="sync-from" v-model="form.from" type="date" :max="today" required :disabled="busy" /></div>
         <Button type="submit" :disabled="busy"><LuRefreshCw class="size-4" aria-hidden="true" />{{ t('wealth.queueJob') }}</Button>
       </div>
     </form>
@@ -38,16 +37,20 @@
         <h3 class="font-semibold">{{ t('wealth.jobs') }}</h3>
         <Button variant="ghost" size="sm" :disabled="busy" @click="run(load)"><LuRefreshCw class="size-4" :class="busy && 'animate-spin'" aria-hidden="true" />{{ t('portfolio.refresh') }}</Button>
       </div>
-      <div data-testid="market-jobs" class="overflow-hidden rounded-2xl border bg-card shadow-xs">
-        <ul v-if="jobs.length" role="list" class="divide-y">
-          <li v-for="job in jobs" :key="job.id" :data-testid="`market-job-${job.id}`" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+      <div data-testid="market-sync" class="overflow-hidden rounded-2xl border bg-card shadow-xs">
+        <ul v-if="instruments.length" role="list" class="divide-y">
+          <li v-for="row in instruments" :key="row.symbol" :data-testid="`market-sync-${row.symbol}`" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
             <div class="min-w-0 flex-1">
-              <p class="font-medium">{{ job.symbol }}</p>
-              <p class="text-xs text-muted-foreground">{{ job.from }} → {{ job.to }} · {{ t('wealth.attempts') }}: {{ job.attempts }}</p>
-              <p v-if="job.error" class="mt-1 text-xs text-destructive">{{ job.error }}</p>
+              <p class="font-medium">{{ row.symbol }}</p>
+              <p class="text-xs text-muted-foreground">
+                {{ t('wealth.lastPrice') }}: {{ row.last_price_date || '—' }} · {{ t('wealth.nextUpdate') }}: {{ dateTime(row.next_sync_at) }}
+                <template v-if="row.history_from"> · {{ t('wealth.historyFrom') }}: {{ row.history_from }}</template>
+                <template v-if="row.attempts"> · {{ t('wealth.attempts') }}: {{ row.attempts }}</template>
+              </p>
+              <p v-if="row.error" class="mt-1 text-xs text-destructive">{{ row.error }}</p>
             </div>
-            <StatusBadge :tone="JOB_TONES[job.status] || 'neutral'" :pulse="job.status === 'running'">{{ t(`wealth.jobStatus.${job.status}`, job.status) }}</StatusBadge>
-            <Button v-if="job.status === 'failed'" variant="outline" size="sm" :disabled="busy" @click="retry(job)"><LuRotateCcw class="size-3.5" aria-hidden="true" />{{ t('common.retry') }}</Button>
+            <StatusBadge :tone="SYNC_TONES[row.status] || 'neutral'" :pulse="row.status === 'running'">{{ t(`wealth.syncStatus.${row.status}`, row.status) }}</StatusBadge>
+            <Button v-if="row.attempts" variant="outline" size="sm" :disabled="busy" @click="retry(row)"><LuRotateCcw class="size-3.5" aria-hidden="true" />{{ t('common.retry') }}</Button>
           </li>
         </ul>
         <EmptyState v-else-if="configuration" :icon="LuHistory" :title="t('wealth.emptyJobsTitle')" :description="t('wealth.emptyJobs')" />
@@ -86,16 +89,17 @@ import StatusBadge from '@/components/wealth/StatusBadge.vue'
 import { useWealthPage } from '@/composables/useWealthPage'
 import { useAuth } from '@/composables/useAuth'
 import { wealthAPI } from '@/services/wealthApi'
-const JOB_TONES = { queued: 'neutral', running: 'info', complete: 'success', failed: 'danger' }
-const { t, busy, error, notice, run, today } = useWealthPage()
+const SYNC_TONES = { queued: 'neutral', running: 'info', complete: 'success', failed: 'danger' }
+const { t, locale, busy, error, notice, run, today } = useWealthPage()
 const { user } = useAuth(), admin = computed(() => user.value?.user_role === 'admin')
-const configuration = ref(null), jobs = ref([]), corrections = ref([])
-const form = ref({ symbol:'', from:new Date(Date.now()-30*86400000).toISOString().slice(0,10), to:today })
+const configuration = ref(null), instruments = ref([]), corrections = ref([])
+const form = ref({ symbol:'', from:new Date(Date.now()-365*86400000).toISOString().slice(0,10) })
 const correction = ref({ symbol:'', date:today, close:'', reason:'' })
-async function load() { const [c,j] = await Promise.all([wealthAPI.get('/market/providers'),wealthAPI.get('/market/jobs')]); configuration.value=c.data;jobs.value=j.data;if(admin.value) corrections.value=(await wealthAPI.get('/market/corrections')).data }
+async function load() { const [c,j] = await Promise.all([wealthAPI.get('/market/providers'),wealthAPI.get('/market/sync')]); configuration.value=c.data;instruments.value=j.data;if(admin.value) corrections.value=(await wealthAPI.get('/market/corrections')).data }
 function selectProvider(provider) { run(async () => {await wealthAPI.save('/market/providers',{provider},'PUT');await load()},true) }
-function queue() {run(async () => {await wealthAPI.save('/market/jobs',form.value);await load()},true)}
-function retry(job) {run(async () => {await wealthAPI.save(`/market/jobs/${job.id}/retry`,{});await load()},true)}
+function requestHistory() {run(async () => {await wealthAPI.save('/market/sync',form.value);await load()},true)}
+function retry(row) {run(async () => {await wealthAPI.save(`/market/sync/${encodeURIComponent(row.symbol)}/retry`,{});await load()},true)}
+const dateTime = value => value ? new Date(value).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 function correct() {run(async () => {await wealthAPI.save('/market/corrections',correction.value,'PUT');await load()},true)}
 function deleteCorrection(row) {run(async () => {await wealthAPI.remove(`/market/corrections?${new URLSearchParams({symbol:row.symbol,date:row.date})}`);await load()},true)}
 onMounted(() => run(load))

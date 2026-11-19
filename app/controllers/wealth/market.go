@@ -19,28 +19,24 @@ func (ctrl *Controller) SetProvider(c fiber.Ctx, userID uuid.UUID) error {
 	}
 	return result(c, true, ctrl.Service.SetProvider(userID, b.Provider))
 }
-func (ctrl *Controller) Jobs(c fiber.Ctx, userID uuid.UUID) error {
-	v, e := ctrl.Service.Jobs(userID)
+func (ctrl *Controller) SyncStatuses(c fiber.Ctx, userID uuid.UUID) error {
+	v, e := ctrl.Service.SyncStatuses(userID)
 	return result(c, v, e)
 }
-func (ctrl *Controller) QueueJob(c fiber.Ctx, userID uuid.UUID) error {
+func (ctrl *Controller) RequestHistory(c fiber.Ctx, userID uuid.UUID) error {
 	var b struct {
 		Symbol string `json:"symbol"`
 		From   string `json:"from"`
-		To     string `json:"to"`
 	}
 	if e := parse(c, &b); e != nil {
 		return e
 	}
-	v, e := ctrl.Service.QueueJob(userID, b.Symbol, b.From, b.To)
+	v, e := ctrl.Service.RequestHistory(userID, b.Symbol, b.From)
 	return result(c, v, e)
 }
-func (ctrl *Controller) RetryJob(c fiber.Ctx, userID uuid.UUID) error {
-	id, e := recordID(c)
-	if e != nil {
-		return e
-	}
-	return result(c, true, ctrl.Service.RetryJob(userID, id))
+func (ctrl *Controller) RetrySync(c fiber.Ctx, userID uuid.UUID) error {
+	v, e := ctrl.Service.RetrySync(userID, c.Params("symbol"))
+	return result(c, v, e)
 }
 func (ctrl *Controller) Corrections(c fiber.Ctx, userID uuid.UUID) error {
 	v, e := ctrl.Service.Overrides(userID)

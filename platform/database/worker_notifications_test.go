@@ -12,7 +12,9 @@ import (
 	"gorm.io/gorm"
 
 	accountmodel "keepnode/app/models/account"
+	marketmodel "keepnode/app/models/market"
 	model "keepnode/app/models/wealth"
+	marketservice "keepnode/app/services/market"
 	userservice "keepnode/app/services/user"
 	"keepnode/pkg/authsession"
 	"keepnode/pkg/worker"
@@ -29,7 +31,7 @@ func TestWorkerTriggersWithRestrictedRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close(ctx)
-	for _, channel := range []string{worker.HoldingsChanged, worker.MarketJobsChanged, worker.MarketConfigChanged} {
+	for _, channel := range []string{worker.HoldingsChanged, worker.MarketSyncChanged, worker.MarketConfigChanged} {
 		if _, err := listener.Exec(ctx, "LISTEN "+pgx.Identifier{channel}.Sanitize()); err != nil {
 			t.Fatal(err)
 		}
@@ -89,19 +91,25 @@ func TestWorkerTriggersWithRestrictedRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(worker.HoldingsChanged)
-	job := model.MarketJob{UserID: user.ID, Symbol: "ABC.US", Status: "queued", AvailableAt: time.Now()}
-	if err := db.Create(&job).Error; err != nil {
+	// A new symbol is due at once and wakes the market sync worker.
+	if err := marketservice.Track(db, "ABC.US", ""); err != nil {
 		t.Fatal(err)
 	}
-	wait(worker.MarketJobsChanged)
-	if err := db.Model(&job).Update("status", "running").Error; err != nil {
+	wait(worker.MarketSyncChanged)
+	symbol := db.Model(&marketmodel.Instrument{}).Where("symbol = ?", "ABC.US")
+	// The worker's lease and its future reschedule must not create a loop.
+	if err := symbol.Session(&gorm.Session{}).Update("lease_until", time.Now().Add(time.Minute)).Error; err != nil {
 		t.Fatal(err)
 	}
 	quiet()
-	if err := db.Model(&job).Updates(map[string]any{"status": "queued", "available_at": time.Now().Add(time.Minute)}).Error; err != nil {
+	if err := symbol.Session(&gorm.Session{}).Updates(map[string]any{"lease_until": nil, "next_sync_at": time.Now().Add(time.Hour)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	wait(worker.MarketJobsChanged)
+	quiet()
+	if err := marketservice.RequestSync(db, "ABC.US", ""); err != nil {
+		t.Fatal(err)
+	}
+	wait(worker.MarketSyncChanged)
 	if err := db.Save(&model.MarketConfig{ID: 1, Provider: "eodhd"}).Error; err != nil {
 		t.Fatal(err)
 	}

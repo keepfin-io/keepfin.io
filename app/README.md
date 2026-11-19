@@ -31,7 +31,8 @@ app/
   `pkg/routes/routes.go`.
 - **Services** coordinate business rules and database transactions. Activity CSV
   import/export lives in `services/activity`; identity mapping lives in
-  `services/user`; the EODHD client and shared price/FX book live in
+  `services/user`; the provider clients, the market sync worker
+  (`sync.go`, `calendar.go`) and the shared price/FX book live in
   `services/market`.
 - **Queries** contain database reads and writes, including the shared account row
   lock and ordered ledger reads. Call `GetAccountForUpdate` with an active

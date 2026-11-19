@@ -27,10 +27,13 @@ var ErrNotFound = errors.New("record not found")
 var symbolPattern = regexp.MustCompile(`^[A-Z0-9.^=\-]{1,20}$`)
 
 type Service struct {
-	DB               *gorm.DB
-	Market           *marketservice.MarketService
-	Activities       *activityservice.ActivityService
-	Portfolio        *portfolioservice.PortfolioService
+	DB         *gorm.DB
+	Market     *marketservice.MarketService
+	Activities *activityservice.ActivityService
+	Portfolio  *portfolioservice.PortfolioService
+	// Sync is the market sync worker. Routes replace it to apply the
+	// environment's configuration; New installs the defaults.
+	Sync             *marketservice.Syncer
 	marketWake       worker.Signal
 	providerMu       sync.Mutex
 	providerLoadedAt time.Time
@@ -40,6 +43,7 @@ type Service struct {
 func New(db *gorm.DB, market *marketservice.MarketService, activities *activityservice.ActivityService, report *portfolioservice.PortfolioService) *Service {
 	return &Service{
 		DB: db, Market: market, Activities: activities, Portfolio: report,
+		Sync:            marketservice.NewSyncer(db, market, marketservice.SyncConfig{QuoteInterval: 15 * time.Minute, RequestGap: time.Second}),
 		defaultProvider: market.Provider(),
 	}
 }
@@ -94,6 +98,12 @@ func (s *Service) AddWatch(user uuid.UUID, item model.WatchItem) (*model.WatchIt
 	if err == nil {
 		item.ID = uuid.Nil
 		err = s.DB.First(&item, "user_id = ? AND symbol = ?", user, item.Symbol).Error
+	}
+	if err == nil {
+		// Start syncing at once instead of waiting for the worker's discovery.
+		if trackErr := marketservice.Track(s.DB, item.Symbol, ""); trackErr == nil {
+			s.WakeMarketWorker()
+		}
 	}
 	return &item, err
 }

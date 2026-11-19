@@ -272,7 +272,7 @@ func TestSharesScopeRecipientExpiryAndRevocation(t *testing.T) {
 	}
 }
 
-func TestWatchlistPreferencesAndJobsIsolation(t *testing.T) {
+func TestWatchlistPreferencesAndSyncIsolation(t *testing.T) {
 	db := wealthDB(t)
 	owner := fixtureUser(t, db)
 	other := fixtureUser(t, db)
@@ -303,20 +303,23 @@ func TestWatchlistPreferencesAndJobsIsolation(t *testing.T) {
 		t.Fatal("invalid withdrawal rate")
 	}
 	date := portfolio.Day(time.Now()).AddDate(0, 0, -1).Format("2006-01-02")
-	job, err := service.QueueJob(owner.ID, "ABC.US", date, date)
-	if err != nil {
-		t.Fatal(err)
+	// Watching a symbol starts its sync with the default one-year history.
+	status, err := service.RequestHistory(owner.ID, "ABC.US", date)
+	if err != nil || status.Status != "queued" || status.HistoryFrom >= date {
+		t.Fatalf("history request %+v %v", status, err)
 	}
-	againJob, err := service.QueueJob(owner.ID, "ABC.US", date, date)
-	if err != nil || againJob.ID != job.ID {
-		t.Fatal("duplicate job", err)
+	if _, err = service.RequestHistory(other.ID, "ABC.US", date); err == nil {
+		t.Fatal("unowned symbol request")
 	}
-	if _, err = service.QueueJob(other.ID, "ABC.US", date, date); err == nil {
-		t.Fatal("unowned symbol job")
+	if _, err = service.RetrySync(other.ID, "ABC.US"); err == nil {
+		t.Fatal("unowned symbol retry")
 	}
-	jobs, err := service.Jobs(other.ID)
-	if err != nil || len(jobs) != 0 {
-		t.Fatal("foreign jobs", err)
+	statuses, err := service.SyncStatuses(other.ID)
+	if err != nil || len(statuses) != 0 {
+		t.Fatal("foreign sync statuses", err)
+	}
+	if statuses, err = service.SyncStatuses(owner.ID); err != nil || len(statuses) != 1 || statuses[0].Symbol != "ABC.US" {
+		t.Fatal("owner sync statuses", statuses, err)
 	}
 	if err = service.CorrectPrice(owner.ID, wealthmodel.PriceOverride{Symbol: "ABC.US", Date: date, Close: 12, Reason: "Test"}); err == nil {
 		t.Fatal("nonadmin correction")

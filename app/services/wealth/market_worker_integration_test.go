@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	marketmodel "keepnode/app/models/market"
 	model "keepnode/app/models/wealth"
 	marketservice "keepnode/app/services/market"
 	"keepnode/pkg/worker"
@@ -48,66 +49,65 @@ func TestMarketProviderCacheAndInvalidation(t *testing.T) {
 	}
 }
 
-func TestMarketEmptyQueueCommitsAbandonedJobRecovery(t *testing.T) {
-	db := wealthDB(t)
-	s := New(db, marketservice.NewMarketService(), nil, nil)
-	user := fixtureUser(t, db)
-	job := model.MarketJob{UserID: user.ID, Symbol: "ABC.US", From: "2026-01-01", To: "2026-01-02", Status: "running", Attempts: 3, UpdatedAt: time.Now().Add(-10 * time.Minute)}
-	if err := db.Create(&job).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := s.RunMarketJob(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.First(&job, "id = ?", job.ID).Error; err != nil || job.Status != "failed" {
-		t.Fatalf("empty claim rolled back recovery: status=%s error=%v", job.Status, err)
-	}
-	if processed, err := s.runMarketJob(context.Background()); err != nil || processed {
-		t.Fatalf("empty queue is normal: %t %v", processed, err)
-	}
-}
-
 func TestMarketWorkerWakesAndPreservesRetryDelay(t *testing.T) {
 	t.Setenv("EODHD_API_TOKEN", "")
 	t.Setenv("MARKET_DATA_PROVIDER", "eodhd")
 	db := wealthDB(t)
 	s := New(db, marketservice.NewMarketService(), nil, nil)
+	s.Sync = marketservice.NewSyncer(db, s.Market, marketservice.SyncConfig{})
 	user := fixtureUser(t, db)
 	if err := db.Model(&user).Update("user_role", "admin").Error; err != nil {
 		t.Fatal(err)
 	}
 	var queries atomic.Int64
-	if err := db.Callback().Query().After("gorm:query").Register("count_worker_queries", func(tx *gorm.DB) {
-		if tx.Statement.Table == "market_jobs" || tx.Statement.Table == "market_configs" {
-			queries.Add(1)
-		}
-	}); err != nil {
+	count := func(*gorm.DB) { queries.Add(1) }
+	if err := db.Callback().Query().After("gorm:query").Register("count_worker_queries", count); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Raw().After("gorm:raw").Register("count_worker_raw", count); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Row().After("gorm:row").Register("count_worker_rows", count); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); s.RunMarketWorker(ctx) }()
 	t.Cleanup(func() { cancel(); <-done })
-	waitMarket(t, func() bool { return queries.Load() >= 2 })
+	waitMarket(t, func() bool { return queries.Load() >= 3 })
+	time.Sleep(50 * time.Millisecond)
 	before := queries.Load()
 	time.Sleep(100 * time.Millisecond)
 	if queries.Load() != before {
 		t.Fatal("idle worker queried again without an event")
 	}
-	job, err := s.QueueJob(user.ID, "ABC.US", "2026-01-01", "2026-01-02")
-	if err != nil {
-		t.Fatal(err)
+	from := time.Now().UTC().AddDate(0, 0, -10).Format("2006-01-02")
+	status, err := s.RequestHistory(user.ID, "ABC.US", from)
+	if err != nil || status.Symbol != "ABC.US" || status.HistoryFrom != from {
+		t.Fatalf("history request %+v %v", status, err)
 	}
 	// A missing provider key fails locally, so no external request is needed to
 	// verify retry scheduling.
 	waitMarket(t, func() bool {
-		var current model.MarketJob
-		return db.First(&current, "id = ?", job.ID).Error == nil && current.Attempts == 1 && current.Status == "queued" && current.AvailableAt.After(time.Now())
+		var current marketmodel.Instrument
+		return db.First(&current, "symbol = ?", "ABC.US").Error == nil && current.Attempts == 1 && current.NextSyncAt.After(time.Now()) && current.LastError != ""
 	})
 	s.WakeMarketWorker()
 	time.Sleep(100 * time.Millisecond)
-	if err := db.First(job, "id = ?", job.ID).Error; err != nil || job.Attempts != 1 {
-		t.Fatalf("notification bypassed retry delay: attempts=%d err=%v", job.Attempts, err)
+	var current marketmodel.Instrument
+	if err := db.First(&current, "symbol = ?", "ABC.US").Error; err != nil || current.Attempts != 1 {
+		t.Fatalf("notification bypassed retry delay: attempts=%d err=%v", current.Attempts, err)
+	}
+	statuses, err := s.SyncStatuses(user.ID)
+	if err != nil || len(statuses) != 1 || statuses[0].Status != "queued" || statuses[0].Error == "" {
+		t.Fatalf("admin sync status %+v %v", statuses, err)
+	}
+	retried, err := s.RetrySync(user.ID, "ABC.US")
+	if err != nil || retried.Attempts != 0 {
+		t.Fatalf("retry %+v %v", retried, err)
+	}
+	if _, err := s.RetrySync(user.ID, "UNKNOWN.US"); err != ErrNotFound {
+		t.Fatalf("retry of an unknown symbol: %v", err)
 	}
 }
 

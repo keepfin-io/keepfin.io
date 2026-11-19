@@ -248,7 +248,7 @@ func (s *ActivityService) ImportCSV(accountID uuid.UUID, data string, commit boo
 			result.Rows = append(result.Rows, item)
 		}
 		combined := append(append([]activitymodel.Activity(nil), existing...), pending...)
-		if e := marketservice.ResolveOpeningRates(tx, s.marketService, account, combined); e != nil {
+		if e := marketservice.ResolveOpeningRates(tx, account, combined); e != nil {
 			result.Valid = false
 			result.Error = e.Error()
 		}

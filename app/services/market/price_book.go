@@ -3,12 +3,12 @@ package market
 import (
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	accountmodel "keepnode/app/models/account"
 	activitymodel "keepnode/app/models/activity"
@@ -19,27 +19,33 @@ import (
 
 type priceBook struct {
 	db       *gorm.DB
-	market   *MarketService
 	from, to time.Time
 	series   map[string][]marketmodel.MarketPrice
 	failures map[string]error
 	quotes   map[string]string
 }
 
-// NewPriceBook shares persisted daily prices and FX rates within one calculation.
-func NewPriceBook(db *gorm.DB, market *MarketService, from, to time.Time) *priceBook {
+// NewPriceBook shares persisted daily prices and FX rates within one
+// calculation. It reads only the database: missing prices are reported as
+// unavailable and handed to the market sync worker through Track.
+func NewPriceBook(db *gorm.DB, from, to time.Time) *priceBook {
 	return &priceBook{
-		db: db, market: market,
+		db:   db,
 		from: portfolio.Day(from).AddDate(0, 0, -7), to: portfolio.Day(to),
 		series: map[string][]marketmodel.MarketPrice{}, failures: map[string]error{},
 		quotes: map[string]string{},
 	}
 }
+
 func (b *priceBook) load(symbol string) {
 	if _, ok := b.series[symbol]; ok {
 		return
 	}
 	rows := []marketmodel.MarketPrice{}
+	if b.db == nil {
+		b.series[symbol] = rows
+		return
+	}
 	if strings.HasPrefix(symbol, "MANUAL-") {
 		var asset wealthmodel.ManualAsset
 		if err := b.db.First(&asset, "symbol = ?", symbol).Error; err != nil {
@@ -48,7 +54,7 @@ func (b *priceBook) load(symbol string) {
 			return
 		}
 		vals := []wealthmodel.ManualValuation{}
-		if err := b.db.Where("asset_id = ? AND date <= ?", asset.ID, b.to.Format("2006-01-02")).Order("date").Find(&vals).Error; err != nil {
+		if err := b.db.Where("asset_id = ? AND date <= ?", asset.ID, b.to.Format(dateLayout)).Order("date").Find(&vals).Error; err != nil {
 			b.failures[symbol] = err
 		}
 		for _, v := range vals {
@@ -57,43 +63,22 @@ func (b *priceBook) load(symbol string) {
 		b.series[symbol] = rows
 		return
 	}
-	if err := b.db.Where("symbol = ? AND date >= ? AND date <= ?", symbol, b.from.Format("2006-01-02"), b.to.Format("2006-01-02")).Order("date").Find(&rows).Error; err != nil {
+	if err := b.db.Where("symbol = ? AND date >= ? AND date <= ?", symbol, b.from.Format(dateLayout), b.to.Format(dateLayout)).Order("date").Find(&rows).Error; err != nil {
 		b.failures[symbol] = err
 		b.series[symbol] = rows
 		return
 	}
-	// Reuse persisted history; request only the missing tail. No requests per day.
-	start := b.from
-	if len(rows) > 0 {
-		d, _ := time.Parse("2006-01-02", rows[len(rows)-1].Date)
-		start = d.AddDate(0, 0, 1)
-		first, _ := time.Parse("2006-01-02", rows[0].Date)
-		if first.Sub(b.from) > 7*24*time.Hour {
-			start = b.from
-		}
-	}
-	if !start.After(b.to) && b.market != nil {
-		data, err := b.market.GetHistoricalData(&marketmodel.EODRequest{Symbol: symbol, From: start.Format("2006-01-02"), To: b.to.Format("2006-01-02"), Period: "d", Order: "a"})
-		if err != nil {
-			b.failures[symbol] = err
-		} else {
-			added := []marketmodel.MarketPrice{}
-			for _, d := range data {
-				if portfolio.ValidNumber(d.Close) && d.Close > 0 {
-					added = append(added, marketmodel.MarketPrice{Symbol: symbol, Date: d.Date, Close: d.Close})
-				}
-			}
-			if len(added) > 0 {
-				if err := b.db.Clauses(clause.OnConflict{UpdateAll: true}).CreateInBatches(added, 500).Error; err != nil {
-					b.failures[symbol] = err
-				}
-				rows = append(rows, added...)
-			}
+	// A delayed intraday quote values the current session until its close arrives.
+	quotes := []marketmodel.Quote{}
+	if !isFX(symbol) && b.db.Where("symbol = ?", symbol).Limit(1).Find(&quotes).Error == nil && len(quotes) == 1 {
+		day := sessionDate(symbol, quotes[0].QuotedAt)
+		if day >= b.from.Format(dateLayout) && day <= b.to.Format(dateLayout) && (len(rows) == 0 || day > rows[len(rows)-1].Date) {
+			rows = append(rows, marketmodel.MarketPrice{Symbol: symbol, Date: day, Close: quotes[0].Price})
 		}
 	}
 	// Explicit corrections take precedence over every provider and cached close.
 	overrides := []wealthmodel.PriceOverride{}
-	if err := b.db.Where("symbol = ? AND date >= ? AND date <= ?", symbol, b.from.Format("2006-01-02"), b.to.Format("2006-01-02")).Find(&overrides).Error; err != nil {
+	if err := b.db.Where("symbol = ? AND date >= ? AND date <= ?", symbol, b.from.Format(dateLayout), b.to.Format(dateLayout)).Find(&overrides).Error; err != nil {
 		b.failures[symbol] = err
 	} else {
 		byDate := map[string]marketmodel.MarketPrice{}
@@ -112,14 +97,39 @@ func (b *priceBook) load(symbol string) {
 	b.series[symbol] = rows
 }
 
+// track hands a missing symbol to the sync worker. Inside a transaction the
+// hint is skipped because a rollback would discard it; the worker's discovery
+// covers every symbol and currency pair stored in the ledger.
+func (b *priceBook) track(symbol string) {
+	if b.db == nil || strings.HasPrefix(symbol, "MANUAL-") {
+		return
+	}
+	if b.db.Statement != nil {
+		if _, inTx := b.db.Statement.ConnPool.(gorm.TxCommitter); inTx {
+			return
+		}
+	}
+	if err := Track(b.db, symbol, b.from.Format(dateLayout)); err != nil {
+		log.Printf("Price book could not request market data for %s: %v", symbol, err)
+	}
+}
+
 // Price returns the latest available close within the supported date window.
 func (b *priceBook) Price(symbol string, date time.Time) (float64, string, error) {
+	price, day, err := b.lookup(symbol, date)
+	if err != nil {
+		b.track(symbol)
+	}
+	return price, day, err
+}
+
+func (b *priceBook) lookup(symbol string, date time.Time) (float64, string, error) {
 	b.load(symbol)
-	day := date.UTC().Format("2006-01-02")
+	day := date.UTC().Format(dateLayout)
 	rows := b.series[symbol]
 	i := sort.Search(len(rows), func(i int) bool { return rows[i].Date > day }) - 1
 	if i >= 0 {
-		d, err := time.Parse("2006-01-02", rows[i].Date)
+		d, err := time.Parse(dateLayout, rows[i].Date)
 		if err == nil && (strings.HasPrefix(symbol, "MANUAL-") || portfolio.Day(date).Sub(d) <= 7*24*time.Hour) {
 			return rows[i].Close, rows[i].Date, nil
 		}
@@ -131,7 +141,7 @@ func (b *priceBook) Price(symbol string, date time.Time) (float64, string, error
 func (b *priceBook) QuoteCurrency(symbol, fallback string) string {
 	c, ok := b.quotes[symbol]
 	if !ok {
-		c = QuoteCurrency(b.db, b.market, symbol)
+		c = QuoteCurrency(b.db, nil, symbol)
 		b.quotes[symbol] = c
 	}
 	if c == "" {
@@ -177,21 +187,22 @@ func (b *priceBook) Rate(from, to string, date time.Time) (float64, error) {
 		}
 		return portfolio.Div(rate, m.factor), nil
 	}
-	v, _, err := b.Price(from+to+".FOREX", date)
+	v, _, err := b.lookup(from+to+".FOREX", date)
 	if err == nil {
 		return v, nil
 	}
-	inverse, _, e := b.Price(to+from+".FOREX", date)
+	inverse, _, e := b.lookup(to+from+".FOREX", date)
 	if e == nil {
 		return portfolio.Div(1, inverse), nil
 	}
+	// Either direction converts; request only one pair.
+	b.track(from + to + ".FOREX")
 	return 0, fmt.Errorf("exchange rate unavailable: %s/%s on %s; enter the actual transaction rate", from, to, date.Format("2006-01-02"))
 }
 
 // ResolveOpeningRates fills missing FX rates on migrated opening positions.
 func ResolveOpeningRates(
 	db *gorm.DB,
-	market *MarketService,
 	account accountmodel.Account,
 	events []activitymodel.Activity,
 ) error {
@@ -203,7 +214,7 @@ func ResolveOpeningRates(
 		if a.Type != "opening" {
 			return errors.New("activity exchange rate is missing")
 		}
-		rate, err := NewPriceBook(db, market, a.Date, a.Date).Rate(a.Currency, account.Currency, a.Date)
+		rate, err := NewPriceBook(db, a.Date, a.Date).Rate(a.Currency, account.Currency, a.Date)
 		if err != nil {
 			return err
 		}

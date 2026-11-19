@@ -58,9 +58,9 @@ func optionalID(value string) (*uuid.UUID, error) {
 func (ctrl *Controller) Register(api fiber.Router) {
 	api.Get("/market/providers", authhandler.WithUser(ctrl.Providers))
 	api.Put("/market/providers", authhandler.WithUser(ctrl.SetProvider))
-	api.Get("/market/jobs", authhandler.WithUser(ctrl.Jobs))
-	api.Post("/market/jobs", authhandler.WithUser(ctrl.QueueJob))
-	api.Post("/market/jobs/:id/retry", authhandler.WithUser(ctrl.RetryJob))
+	api.Get("/market/sync", authhandler.WithUser(ctrl.SyncStatuses))
+	api.Post("/market/sync", authhandler.WithUser(ctrl.RequestHistory))
+	api.Post("/market/sync/:symbol/retry", authhandler.WithUser(ctrl.RetrySync))
 	api.Get("/market/corrections", authhandler.WithUser(ctrl.Corrections))
 	api.Put("/market/corrections", authhandler.WithUser(ctrl.CorrectPrice))
 	api.Delete("/market/corrections", authhandler.WithUser(ctrl.DeleteCorrection))

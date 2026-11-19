@@ -52,9 +52,11 @@ func MajorCurrency(currency string) string {
 // QuoteCurrency returns the currency in which symbol's market prices are
 // quoted, or "" when it is unknown. Manual assets use their own currency, FX
 // pairs have none, and provider answers are cached in market_instruments.
+// With a nil market only stored answers are used, so read paths never call
+// the provider; writes that validate a trade currency pass the service.
 func QuoteCurrency(db *gorm.DB, market *MarketService, symbol string) string {
 	symbol = strings.ToUpper(strings.TrimSpace(symbol))
-	if db == nil || symbol == "" || strings.HasSuffix(symbol, ".FOREX") {
+	if db == nil || symbol == "" || isFX(symbol) {
 		return ""
 	}
 	if strings.HasPrefix(symbol, "MANUAL-") {
@@ -65,27 +67,38 @@ func QuoteCurrency(db *gorm.DB, market *MarketService, symbol string) string {
 		return assets[0].Currency
 	}
 	cached := []marketmodel.Instrument{}
-	if db.Where("symbol = ?", symbol).Limit(1).Find(&cached).Error == nil && len(cached) == 1 {
-		if cached[0].Currency != "" || time.Since(cached[0].UpdatedAt) < unresolvedRetry {
+	if db.Select("currency", "currency_checked_at").Where("symbol = ?", symbol).Limit(1).Find(&cached).Error == nil && len(cached) == 1 {
+		checked := cached[0].CurrencyCheckedAt
+		if cached[0].Currency != "" || checked != nil && time.Since(*checked) < unresolvedRetry {
 			return cached[0].Currency
 		}
 	}
 	if market == nil {
 		return ""
 	}
-	currency, ok := market.lookupQuoteCurrency(symbol)
+	currency, ok := market.LookupQuoteCurrency(symbol)
 	if !ok {
 		return ""
 	}
 	// The table is only a cache; a failed write must not fail the calculation.
-	db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&marketmodel.Instrument{Symbol: symbol, Currency: currency})
+	_ = saveQuoteCurrency(db, symbol, currency)
 	return currency
 }
 
-// lookupQuoteCurrency asks the active provider which currency quotes symbol.
+// saveQuoteCurrency records a provider answer without touching the sync
+// schedule columns of an existing instrument.
+func saveQuoteCurrency(db *gorm.DB, symbol, currency string) error {
+	now := time.Now().UTC()
+	return db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "symbol"}},
+		DoUpdates: clause.AssignmentColumns([]string{"currency", "currency_checked_at", "updated_at"}),
+	}).Create(&marketmodel.Instrument{Symbol: symbol, Currency: currency, CurrencyCheckedAt: &now}).Error
+}
+
+// LookupQuoteCurrency asks the active provider which currency quotes symbol.
 // ok is false when the provider could not be asked; an unlisted symbol
 // returns "" with ok true so the miss can be cached.
-func (s *MarketService) lookupQuoteCurrency(symbol string) (string, bool) {
+func (s *MarketService) LookupQuoteCurrency(symbol string) (string, bool) {
 	if !s.Configured(s.Provider()) {
 		return "", false
 	}

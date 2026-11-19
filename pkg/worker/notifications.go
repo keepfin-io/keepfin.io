@@ -10,7 +10,7 @@ import (
 
 const (
 	HoldingsChanged     = "keepfin_holdings_changed"
-	MarketJobsChanged   = "keepfin_market_jobs_changed"
+	MarketSyncChanged   = "keepfin_market_sync_changed"
 	MarketConfigChanged = "keepfin_market_config_changed"
 )
 

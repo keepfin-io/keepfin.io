@@ -78,6 +78,14 @@ func Register(app *fiber.App) error {
 	if err := wealthService.LoadProvider(); err != nil {
 		return err
 	}
+	syncConfig, err := marketservice.SyncConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	wealthService.Sync = marketservice.NewSyncer(db, marketService, syncConfig)
+	// Every replica may run the worker (claims use SKIP LOCKED), but provider
+	// pacing is per replica; disable it on extra replicas to share one budget.
+	marketSyncEnabled := os.Getenv("MARKET_SYNC_ENABLED") != "false"
 	wealthController := wealthcontroller.New(wealthService)
 	app.Post(
 		"/api/public/portfolio",
@@ -92,13 +100,18 @@ func Register(app *fiber.App) error {
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); searchService.Run(workerContext) }()
 	marketDone := make(chan struct{})
-	go func() { defer close(marketDone); wealthService.RunMarketWorker(workerContext) }()
+	go func() {
+		defer close(marketDone)
+		if marketSyncEnabled {
+			wealthService.RunMarketWorker(workerContext)
+		}
+	}()
 	notificationsDone := make(chan struct{})
 	go func() {
 		defer close(notificationsDone)
 		worker.Listen(workerContext, configs.GetDatabaseDSN(), map[string]func(){
 			worker.HoldingsChanged:     searchService.Wake,
-			worker.MarketJobsChanged:   wealthService.WakeMarketWorker,
+			worker.MarketSyncChanged:   wealthService.WakeMarketWorker,
 			worker.MarketConfigChanged: wealthService.InvalidateProvider,
 		})
 	}()

@@ -191,7 +191,7 @@ func (s *HoldingService) ValueHoldings(
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = marketservice.ResolveOpeningRates(s.DB, s.marketService, a, events); err != nil {
+	if err = marketservice.ResolveOpeningRates(s.DB, a, events); err != nil {
 		return nil, nil, err
 	}
 	state, err := portfolio.Replay(a, events, time.Now().UTC())
@@ -201,7 +201,7 @@ func (s *HoldingService) ValueHoldings(
 	result := []holdingmodel.HoldingWithLiveData{}
 	summary := &holdingmodel.HoldingsSummary{CashBalance: state.Cash, RealizedProfitLoss: state.Realized, Dividend: state.Dividends, Interest: state.Interest, Fees: state.Fees, Complete: true, Warnings: []string{}}
 	now := time.Now().UTC()
-	book := marketservice.NewPriceBook(s.DB, s.marketService, now.AddDate(0, 0, -7), now)
+	book := marketservice.NewPriceBook(s.DB, now.AddDate(0, 0, -7), now)
 	for _, h := range holdings {
 		p := state.Positions[h.Symbol]
 		if p == nil {

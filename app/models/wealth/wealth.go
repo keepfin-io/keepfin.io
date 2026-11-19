@@ -101,20 +101,6 @@ type Share struct {
 	RevokedAt   *time.Time  `json:"revoked_at"`
 }
 
-type MarketJob struct {
-	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	UserID      uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
-	Symbol      string    `gorm:"size:20;not null" json:"symbol"`
-	From        string    `gorm:"type:varchar(10)" json:"from"`
-	To          string    `gorm:"type:varchar(10)" json:"to"`
-	Status      string    `gorm:"size:16;index;not null" json:"status"`
-	Attempts    int       `json:"attempts"`
-	Error       string    `gorm:"size:255" json:"error"`
-	AvailableAt time.Time `gorm:"index" json:"available_at"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
 type MarketConfig struct {
 	ID        int       `gorm:"primaryKey" json:"-"`
 	Provider  string    `gorm:"size:32;not null" json:"provider"`

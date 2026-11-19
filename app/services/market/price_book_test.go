@@ -11,7 +11,7 @@ import (
 func TestPriceBookConvertsQuoteCurrency(t *testing.T) {
 	day := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
 	date := day.Format("2006-01-02")
-	b := NewPriceBook(nil, nil, day, day)
+	b := NewPriceBook(nil, day, day)
 	for symbol, close := range map[string]float64{"VOD.LSE": 70, "QQQ.US": 10, "MYSTERY.US": 3, "GBPUSD.FOREX": 1.25, "USDTRY.FOREX": 40} {
 		b.series[symbol] = []marketmodel.MarketPrice{{Symbol: symbol, Date: date, Close: close}}
 	}

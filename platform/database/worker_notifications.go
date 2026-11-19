@@ -18,10 +18,25 @@ CREATE TRIGGER keepfin_holdings_changed AFTER INSERT OR UPDATE OF revision, inde
 FOR EACH ROW WHEN (NEW.revision > NEW.indexed_revision)
 EXECUTE FUNCTION keepfin_notify_worker('keepfin_holdings_changed');
 
-DROP TRIGGER IF EXISTS keepfin_market_jobs_changed ON market_jobs;
-CREATE TRIGGER keepfin_market_jobs_changed AFTER INSERT OR UPDATE OF status, available_at ON market_jobs
-FOR EACH ROW WHEN (NEW.status = 'queued')
-EXECUTE FUNCTION keepfin_notify_worker('keepfin_market_jobs_changed');
+-- market_jobs was replaced by the market_instruments sync schedule. The legacy
+-- table is left in place for operators to drop; only its trigger is removed.
+DO $$
+BEGIN
+  IF to_regclass('market_jobs') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS keepfin_market_jobs_changed ON market_jobs;
+  END IF;
+END
+$$;
+
+-- Wake the sync worker when a symbol becomes due outside its own schedule
+-- (new symbol, wider history, explicit refresh). The API writes next_sync_at
+-- with its own clock, so a minute of tolerance absorbs clock skew between the
+-- API and PostgreSQL. Leases and the worker's own reschedules (at least five
+-- minutes ahead) do not match the condition.
+DROP TRIGGER IF EXISTS keepfin_market_sync_changed ON market_instruments;
+CREATE TRIGGER keepfin_market_sync_changed AFTER INSERT OR UPDATE OF next_sync_at, history_from, needed_at ON market_instruments
+FOR EACH ROW WHEN (NEW.next_sync_at <= now() + interval '1 minute' AND (NEW.lease_until IS NULL OR NEW.lease_until < now()))
+EXECUTE FUNCTION keepfin_notify_worker('keepfin_market_sync_changed');
 
 DROP TRIGGER IF EXISTS keepfin_market_config_changed ON market_configs;
 CREATE TRIGGER keepfin_market_config_changed AFTER INSERT OR UPDATE OR DELETE ON market_configs

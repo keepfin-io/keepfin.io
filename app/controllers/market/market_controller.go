@@ -1,9 +1,13 @@
 package market
 
 import (
+	"slices"
+	"strings"
+	"time"
+
 	"gorm.io/gorm"
 	"keepnode/pkg/apiresponse"
-	"strings"
+	"keepnode/pkg/portfolio"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -25,61 +29,78 @@ func NewMarketController(marketService *marketservice.MarketService, databases .
 	return c
 }
 
-// GetEODData retrieves End-of-Day historical data
+// GetEODData returns stored daily closes. Prices are copied from the provider
+// by the market sync worker; a missing series is requested for symbols the
+// user holds or watches and appears after the worker's next run.
 func (ctrl *MarketController) GetEODData(c fiber.Ctx, userID uuid.UUID) error {
-	symbolParam := c.Params("symbol")
-	if strings.HasPrefix(symbolParam, "MANUAL-") {
-		return ctrl.manual(c, userID, symbolParam)
+	if raw := c.Params("symbol"); strings.HasPrefix(raw, "MANUAL-") {
+		return ctrl.manual(c, userID, raw)
 	}
-	if symbolParam == "" {
+	symbol := strings.ToUpper(strings.TrimSpace(c.Params("symbol")))
+	if symbol == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "Symbol is required")
 	}
-
-	symbol, exchange := parseSymbol(symbolParam)
-
-	req := &marketmodel.EODRequest{
-		Symbol:   symbol,
-		Exchange: exchange,
-		From:     c.Query("from"),
-		To:       c.Query("to"),
-		Period:   c.Query("period"),
-		Order:    c.Query("order"),
+	if ctrl.db == nil {
+		return fiber.NewError(fiber.StatusServiceUnavailable, "Market data is unavailable")
 	}
-
-	data, err := ctrl.marketService.GetHistoricalData(req)
+	to := c.Query("to", time.Now().UTC().Format("2006-01-02"))
+	from := c.Query("from")
+	if from == "" {
+		if end, err := time.Parse("2006-01-02", to); err == nil {
+			from = end.AddDate(0, -1, 0).Format("2006-01-02")
+		}
+	}
+	data, err := marketservice.StoredHistory(ctrl.db, symbol, from, to)
 	if err != nil {
-		return marketErrorResponse(c, err)
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-
+	if len(data) == 0 {
+		if used, err := marketservice.UsedBy(ctrl.db, userID, symbol); err == nil && used {
+			if err := marketservice.Track(ctrl.db, symbol, from); err != nil {
+				return err
+			}
+		}
+	}
+	if c.Query("order") == "d" {
+		slices.Reverse(data)
+	}
 	return apiresponse.RespondOK(c, data)
 }
 
-// GetLivePrice retrieves real-time (delayed) price
+// GetLivePrice returns the latest stored price. Symbols the worker does not
+// sync yet (for example while adding a new holding) fall back to one delayed
+// provider quote, which is stored for later reads.
 func (ctrl *MarketController) GetLivePrice(c fiber.Ctx, userID uuid.UUID) error {
-	symbolParam := c.Params("symbol")
-	if strings.HasPrefix(symbolParam, "MANUAL-") {
-		return ctrl.manual(c, userID, symbolParam)
+	if raw := c.Params("symbol"); strings.HasPrefix(raw, "MANUAL-") {
+		return ctrl.manual(c, userID, raw)
 	}
-	if symbolParam == "" {
+	symbol := strings.ToUpper(strings.TrimSpace(c.Params("symbol")))
+	if symbol == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "Symbol is required")
 	}
-
-	symbol, exchange := parseSymbol(symbolParam)
-
-	req := &marketmodel.LivePriceRequest{
-		Symbol:   symbol,
-		Exchange: exchange,
+	if ctrl.db != nil {
+		stored, err := marketservice.StoredQuotes(ctrl.db, []string{symbol})
+		if err != nil {
+			return err
+		}
+		if len(stored) == 1 {
+			return apiresponse.RespondOK(c, stored[0])
+		}
 	}
-
-	data, err := ctrl.marketService.GetLivePrice(req)
+	code, exchange := parseSymbol(symbol)
+	data, err := ctrl.marketService.GetLivePrice(&marketmodel.LivePriceRequest{Symbol: code, Exchange: exchange})
 	if err != nil {
 		return marketErrorResponse(c, err)
 	}
-
+	if ctrl.db != nil && portfolio.ValidNumber(data.Close) && data.Close > 0 {
+		// The stored quote is a cache; failing to write it must not fail the read.
+		_ = marketservice.StoreQuote(ctrl.db, symbol, *data, time.Now().UTC())
+	}
 	return apiresponse.RespondOK(c, data)
 }
 
-// GetMultipleLivePrices retrieves real-time prices for multiple symbols
+// GetMultipleLivePrices returns the latest stored prices; symbols without
+// stored data are omitted.
 func (ctrl *MarketController) GetMultipleLivePrices(c fiber.Ctx, _ uuid.UUID) error {
 	symbolsParam := c.Query("symbols")
 	if symbolsParam == "" {
@@ -90,20 +111,19 @@ func (ctrl *MarketController) GetMultipleLivePrices(c fiber.Ctx, _ uuid.UUID) er
 	if len(symbols) > 50 {
 		return fiber.NewError(400, "Request at most 50 quotes")
 	}
-	for _, symbol := range symbols {
-		if strings.HasPrefix(strings.TrimSpace(symbol), "MANUAL-") {
+	for i := range symbols {
+		symbols[i] = strings.ToUpper(strings.TrimSpace(symbols[i]))
+		if strings.HasPrefix(symbols[i], "MANUAL-") {
 			return fiber.NewError(400, "Request manual valuations individually")
 		}
 	}
-	for i := range symbols {
-		symbols[i] = strings.TrimSpace(symbols[i])
+	if ctrl.db == nil {
+		return fiber.NewError(fiber.StatusServiceUnavailable, "Market data is unavailable")
 	}
-
-	data, err := ctrl.marketService.GetMultipleLivePrices(symbols)
+	data, err := marketservice.StoredQuotes(ctrl.db, symbols)
 	if err != nil {
-		return marketErrorResponse(c, err)
+		return err
 	}
-
 	return apiresponse.RespondOK(c, data)
 }
 

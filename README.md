@@ -53,6 +53,10 @@ currently connected application flows, not the entire roadmap.
   pages for account and transaction workflows.
 
 Market search, quotes, price history, and historical FX currently use **EODHD**.
+A background worker copies prices into PostgreSQL once per symbol, refreshes
+closes after each exchange closes and delayed quotes while it is open, so page
+loads never wait for the provider and request counts grow with the number of
+symbols, not users ([details](docs/background-workers.md#market-sync)).
 Availability, delays, and request limits depend on your provider plan.
 Typesense powers holdings search; PostgreSQL remains the source of truth and
 provides a fallback when the search index is unavailable or behind.
